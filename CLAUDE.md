@@ -1,3 +1,52 @@
+# dafny_dart
+
+A Dart backend for Dafny. Agents write Dafny, Dafny proves it, and this translator emits plain
+Dart: no FFI, so the output runs on every Dart platform including Flutter web. The translator is
+trusted, not proved. It is tested here, once.
+
+## Layout
+
+- `translator/` — the C# plugin (`DafnyDart.dll`). It extends Dafny's public
+  `DafnyExecutableBackend`, overrides `Compile(Program, ...)` and walks the **resolved program**.
+  It does not use Dafny's intermediate AST or `SinglePassCodeGenerator`.
+- `translator/test/cases/<name>/` — golden cases: `input.dfy` with `expected.dart`, or with
+  `expected.refusal` when the translator must refuse the input.
+- `packages/` — Dart packages: the runtime library that generated code imports.
+- `examples/decisions_graph/` — the first verified package: `spec/*.dfy`, the generated Dart and
+  its tests.
+- `docs/decisions/` — the decisions register. Record with the `decide` skill
+  (`~/development/engineering.memento/decisions/skills/decide/SKILL.md`) and the `decisions` CLI.
+
+## Commands
+
+```sh
+tool/bootstrap.sh                     # once: Dafny 4.11.0 and the .NET 8 SDK into .tools/ (gitignored)
+tool/build.sh                         # build translator/bin/DafnyDart.dll
+tool/translate.sh in.dfy out/stem     # verify, then write out/stem.dart (the directory must exist)
+. tool/env.sh && dafny verify in.dfy  # the pinned dafny and dotnet on PATH
+```
+
+Dafny and .NET are not installed system-wide. Always go through `tool/` or `tool/env.sh`.
+
+## Rules
+
+- **Refuse, never guess.** The translator emits Dart only for constructs on its supported list.
+  Anything else is an error that names the construct and its source position. A construct is
+  supported once a golden case covers it.
+- **Pinned to Dafny 4.11.0**, as a plugin. No fork.
+- **Integers.** A `newtype` whose constraint fits in ±(2^53−1) is a Dart `int`. Plain `int` and
+  `nat` are `BigInt`. Dafny's `/` and `%` are Euclidean; Dart's `~/` truncates.
+- **Strings.** Equality only. Length and indexing are refused: Dafny counts Unicode scalar values
+  and Dart counts UTF-16 code units.
+- **Generated Dart is committed.** It carries a generated header. CI regenerates it and fails on
+  a difference. Never edit a generated file by hand.
+- **Readable output.** Sealed classes for datatypes, `switch` for `match`, Dafny doc comments
+  carried over. A person must accept the Dart in review.
+- **This repository will be public.** grid is private: keep its rules, names and details out of
+  code, tests, examples and commit messages here.
+- Dart follows the memento house set: Dart `^3.11`, exhaustive `switch` expressions, fakes not
+  mocks, doc comments on public API, no `print` in lib code.
+
 # Project Instructions for AI Agents
 
 This file provides instructions and context for AI coding agents working on this project.

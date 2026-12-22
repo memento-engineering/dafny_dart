@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- A Dafny 4.11.0 plugin. DafnyDir is the unzipped release; tool/build.sh passes it. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <AssemblyName>DafnyDart</AssemblyName>
+    <RootNamespace>DafnyDart</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <Reference Include="$(DafnyDir)/DafnyCore.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DafnyDir)/DafnyRuntime.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DafnyDir)/System.CommandLine.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DafnyDir)/Boogie.Core.dll"><Private>false</Private></Reference>
+  </ItemGroup>
+</Project>
