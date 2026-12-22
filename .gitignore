@@ -1,0 +1,13 @@
+.tools/
+bin/
+obj/
+.dart_tool/
+*.log
+mutation-report.json
+
+# Beads / Dolt files (added by bd init)
+.dolt/
+*.db
+.beads-credential-key
+.beads/proxieddb/
+*.gate.lock*
