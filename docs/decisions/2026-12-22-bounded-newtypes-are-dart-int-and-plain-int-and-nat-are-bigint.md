@@ -15,7 +15,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-bounded-newtype-is-an-extension-type-over-int-with-a-checking-constructor
   bead: "dfd-8uk"
   legacy-id: null
 ---
