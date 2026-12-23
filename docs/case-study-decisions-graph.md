@@ -1,9 +1,9 @@
 # Case study: a decision register's citation graph
 
-The first real use of `dafny_dart` proved the core of a tool that manages decision registers. The
-code is in [`examples/decisions_graph`](../examples/decisions_graph). This page says what was
-proved, how the generated Dart was checked against the hand-written Dart it is meant to replace,
-what it cost, and where it was worse.
+The first real use of `dafny_dart` proved the core of [`decisions`][decisions], a tool that manages
+decision registers. The spec lives in that repository, in [a package of its own][package] beside
+the Dart generated from it. This page says what was proved, how the generated Dart was checked against the
+hand-written Dart it replaces, what it cost, and where it was worse.
 
 **In short**
 
@@ -40,7 +40,7 @@ way.
 
 ## What was proved
 
-The central rule, from [the spec](../examples/decisions_graph/spec/DecisionGraph.dfy):
+The central rule, from [the spec][spec]:
 
 ```dafny
   /**
@@ -106,7 +106,7 @@ None of the real registers has a cycle, so agreement about cycles rests on the r
 This is testing, not proof: it says the two agree on these inputs.
 
 An adapter then put the generated code behind the tool's existing interface, and the tool's
-existing tests passed on it. The adapter lives on a branch. It has not been released.
+existing tests passed on it. No release of the tool carries it yet.
 
 ## What mutation testing showed
 
@@ -204,3 +204,7 @@ sizes where any of this shows.
 
 [When to verify, and when not to](when-to-use.md) helps decide whether your own logic is a good
 fit.
+
+[decisions]: https://github.com/memento-engineering/decisions
+[package]: https://github.com/memento-engineering/decisions/tree/main/cli/dart/decisions_graph
+[spec]: https://github.com/memento-engineering/decisions/blob/main/cli/dart/decisions_graph/spec/DecisionGraph.dfy

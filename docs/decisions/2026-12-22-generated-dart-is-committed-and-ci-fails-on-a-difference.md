@@ -10,7 +10,7 @@ register:
   spec: 1
   slug: "generated-dart-is-committed-and-ci-fails-on-a-difference"
   surfaces:
-    - "examples/decisions_graph/**"
+    - "examples/**"
     - "tool/translate.sh"
     - "translator/src/**"
   obsoletes: []

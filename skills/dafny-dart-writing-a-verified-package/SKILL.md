@@ -35,14 +35,30 @@ A package looks like this. `examples/histories` in the checkout is a complete sm
 ```
 my_rules/
   pubspec.yaml             sdk: ^3.13.0; depends on dafny_values
+  README.md                what it does, what is proved, what is trusted
+  CHANGELOG.md
   spec/my_rules.dfy        the source: code, rules and proofs
   lib/my_rules.dart        export 'src/my_rules.g.dart';
   lib/src/my_rules.g.dart  generated; never edited by hand
+  example/                 a program that uses it
   test/                    a few examples
 ```
 
 The generated code uses Dart 3.13 syntax. The package, and every app that depends on it, needs
 Dart 3.13 or later (Flutter 3.47 or later).
+
+The spec and the generated file belong in the user's own repository, in the repository that owns
+the rule, as a package of their own with the layout above. The hand-written code depends on that
+package. Do not put generated code inside a hand-written package: its tests, coverage and mutation
+runs would then include code that is already proved. Never put a user's spec in the dafny_dart
+checkout.
+
+Pin one commit of dafny_dart for both halves. Depend on `dafny_values` by git reference at that
+commit (`url: https://github.com/memento-engineering/dafny_dart.git`,
+`path: packages/dafny_values`, `ref: <commit>`), and translate with a checkout of the same commit.
+Tests do not run Dafny, so they cannot see a stale generated file: add a CI job that checks out
+dafny_dart at the pinned commit, runs `bootstrap.sh`, `build.sh` and `translate.sh` on the spec,
+then `git diff --exit-code`.
 
 ## The loop
 

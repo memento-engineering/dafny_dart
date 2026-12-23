@@ -279,15 +279,22 @@ A verified package is an ordinary Dart package with the Dafny beside the Dart.
 ```
 histories/
   pubspec.yaml
+  README.md                what the package does and what is proved
+  CHANGELOG.md
   spec/
     histories.dfy          the source: code, rules and proofs
   lib/
     histories.dart         exports the generated library
     src/
       histories.g.dart     generated; never edited by hand
+  example/
+    histories_example.dart a program that uses it
   test/
     histories_test.dart    a few examples
 ```
+
+Say in the README what is proved, in words a caller can check against the spec, and what is not:
+the translator and the runtime library are trusted.
 
 The package needs Dart 3.13 or later and depends on `dafny_values` and nothing else:
 
@@ -333,6 +340,41 @@ void main() {
 Strings, numbers, enums, records and generated classes do. A Dart `List` does not, so wrap it in a
 `ValueSeq` first. [What a Dart caller must know](subset.md#what-a-dart-caller-must-know) has the
 full list.
+
+## In your own repository
+
+The example above lives in this repository. Your spec belongs in yours, beside the Dart that is
+generated from it, in the repository that owns the rule. Give the two a package of their own, as
+in step 5, and let the code that uses them depend on it. The tests, coverage and mutation runs of
+your hand-written packages then leave the generated code out, and it needs none of them: it is
+proved.
+
+Three things keep the spec, the generated Dart and the translator together:
+
+- **Pin one commit of `dafny_dart`.** Depend on the runtime library at that commit, and translate
+  with a checkout of the same commit, so the generated code and the library it imports match.
+
+  ```yaml
+  dependencies:
+    dafny_values:
+      git:
+        url: https://github.com/memento-engineering/dafny_dart.git
+        path: packages/dafny_values
+        ref: <commit>
+  ```
+
+- **Commit the generated file with the spec.** A reviewer then sees both the rule and the Dart
+  that ships.
+- **Regenerate in CI and fail on a difference.** Your tests cannot tell that a generated file is
+  stale, because they do not run Dafny. A CI job can: it checks out `dafny_dart` at the pinned
+  commit, runs `tool/bootstrap.sh`, `tool/build.sh` and `tool/translate.sh` on your spec, then
+  `git diff --exit-code`.
+
+The [`decisions`](https://github.com/memento-engineering/decisions) repository is set up this
+way. Its
+[script](https://github.com/memento-engineering/decisions/blob/main/tool/generate_graph.sh) fetches the pinned translator and regenerates, and
+the `verified_graph` job in [its CI](https://github.com/memento-engineering/decisions/blob/main/.github/workflows/ci.yaml) runs that script.
+[The case study](case-study-decisions-graph.md) tells how that went.
 
 ## What is left to test
 

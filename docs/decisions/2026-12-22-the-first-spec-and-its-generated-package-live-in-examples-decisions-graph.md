@@ -1,5 +1,5 @@
 ---
-status: accepted
+status: superseded by a-spec-lives-in-the-repository-whose-rule-it-states
 date: 2026-12-22
 decision-makers:
   - "nico"
@@ -13,7 +13,7 @@ register:
     - "examples/decisions_graph/**"
   obsoletes: []
   updates: []
-  obsoleted-by: null
+  obsoleted-by: a-spec-lives-in-the-repository-whose-rule-it-states
   updated-by: []
   bead: "dfd-e8v"
   legacy-id: null

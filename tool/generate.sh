@@ -15,7 +15,6 @@ translate() {
   specs+="$1"$'\n'
   outputs+="$2.dart"$'\n'
 }
-translate examples/decisions_graph/spec/DecisionGraph.dfy examples/decisions_graph/lib/src/decision_graph.g
 translate examples/histories/spec/histories.dfy examples/histories/lib/src/histories.g
 
 # The list above is written by hand, so hold it against what the repository has.

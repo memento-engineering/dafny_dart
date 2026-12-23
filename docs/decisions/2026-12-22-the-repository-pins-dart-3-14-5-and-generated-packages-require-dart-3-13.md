@@ -15,7 +15,7 @@ register:
     - "tool/translate.sh"
     - ".github/workflows/ci.yaml"
     - "packages/dafny_values/pubspec.yaml"
-    - "examples/decisions_graph/pubspec.yaml"
+    - "examples/*/pubspec.yaml"
     - "examples/histories/pubspec.yaml"
     - "translator/test/pubspec.yaml"
   obsoletes: []

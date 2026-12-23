@@ -9,7 +9,7 @@ register:
   spec: 1
   slug: "the-first-verified-target-is-the-decisions-citation-graph"
   surfaces:
-    - "examples/decisions_graph/**"
+    - "docs/case-study-decisions-graph.md"
   obsoletes: []
   updates: []
   obsoleted-by: null

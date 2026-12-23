@@ -12,8 +12,9 @@ trusted, not proved. It is tested here, once.
 - `translator/test/cases/<name>/` — golden cases: `input.dfy` with `expected.dart`, or with
   `expected.refusal` when the translator must refuse the input.
 - `packages/` — Dart packages: the runtime library that generated code imports.
-- `examples/decisions_graph/` — the first verified package: `spec/*.dfy`, the generated Dart and
-  its tests.
+- `examples/histories/` — a small verified package: `spec/*.dfy`, the generated Dart and its
+  tests. A real spec lives in the repository whose rule it states, not here: the first one, the
+  citation graph, is in `memento-engineering/decisions`.
 - `docs/decisions/` — the decisions register. Record with the `decide` skill
   (`~/development/engineering.memento/decisions/skills/decide/SKILL.md`) and the `decisions` CLI.
 
