@@ -14,7 +14,8 @@ register:
   updates:
     - "bounded-newtypes-are-dart-int-and-plain-int-and-nat-are-bigint"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-bounded-newtype-constructor-rejects-nan-and-normalises-negative-zero
   bead: "dfd-aej"
   legacy-id: null
 ---

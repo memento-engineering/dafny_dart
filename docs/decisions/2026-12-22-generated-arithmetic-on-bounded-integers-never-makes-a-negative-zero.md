@@ -14,7 +14,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-bounded-newtype-constructor-rejects-nan-and-normalises-negative-zero
   bead: "dfd-7lp"
   legacy-id: null
 ---
