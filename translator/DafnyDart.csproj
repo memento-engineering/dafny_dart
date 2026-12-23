@@ -14,6 +14,7 @@
     <Reference Include="$(DafnyDir)/DafnyCore.dll"><Private>false</Private></Reference>
     <Reference Include="$(DafnyDir)/DafnyRuntime.dll"><Private>false</Private></Reference>
     <Reference Include="$(DafnyDir)/System.CommandLine.dll"><Private>false</Private></Reference>
+    <Reference Include="$(DafnyDir)/Boogie.ExecutionEngine.dll"><Private>false</Private></Reference>
     <Reference Include="$(DafnyDir)/Boogie.Core.dll"><Private>false</Private></Reference>
   </ItemGroup>
 </Project>

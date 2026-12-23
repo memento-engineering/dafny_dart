@@ -1,0 +1,68 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+//
+// Source: input.dfy
+// Translator: dafny_dart 0.1.0
+// Dafny: 4.11.0
+//
+// ignore_for_file: prefer_interpolation_to_compose_strings
+
+import 'package:dafny_values/dafny_values.dart';
+
+/// One part of a path.
+typedef Slug = String;
+
+typedef Path = ValueSeq<Slug>;
+
+final class _Cursor {
+  const _Cursor(this.done, this.todo);
+
+  final Slug done;
+
+  final Path todo;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _Cursor && other.done == done && other.todo == todo;
+
+  @override
+  int get hashCode => Object.hash(_Cursor, done, todo);
+
+  @override
+  String toString() => '_Cursor($done, $todo)';
+}
+
+Slug join(Path path) => _finish(_Cursor('', path));
+
+Slug _finish(_Cursor cursor) => cursor.todo.isEmpty
+    ? cursor.done
+    : _finish(
+        _Cursor(cursor.done + '/' + cursor.todo[0], cursor.todo.sublist(1)),
+      );
+
+bool isRoot(Path path) => path.isEmpty;
+
+final class Register {
+  const Register(this.name, this.paths);
+
+  final Slug name;
+
+  final ValueSeq<Path> paths;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Register && other.name == name && other.paths == paths;
+
+  @override
+  int get hashCode => Object.hash(Register, name, paths);
+
+  @override
+  String toString() => 'Register($name, $paths)';
+}
+
+ValueSeq<Slug> names(Register register) => namesOf(register.paths);
+
+ValueSeq<Slug> namesOf(ValueSeq<Path> paths) => paths.isEmpty
+    ? ValueSeq<String>.empty()
+    : ValueSeq<String>([join(paths[0])]) + namesOf(paths.sublist(1));
+
+bool hasRoot(Register register) => register.paths.any((path) => isRoot(path));

@@ -1,0 +1,16 @@
+name: dafny_dart_cases
+description: >-
+  The translator's golden cases as a Dart package, so that every expected.dart
+  analyzes and the behaviour tests can import it.
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  dafny_values:
+    path: ../../packages/dafny_values
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

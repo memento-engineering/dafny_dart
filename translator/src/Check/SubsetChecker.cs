@@ -1,0 +1,119 @@
+using DafnyDart.Model;
+
+namespace DafnyDart.Check;
+
+/// <summary>
+/// The allowlist over the resolved program. It accepts the declarations, types and expressions that
+/// docs/subset.md lists and refuses every other node, including node kinds it has never heard of.
+/// It runs before anything is emitted, and it reports every independent refusal.
+/// </summary>
+public sealed class SubsetChecker {
+  private readonly CompiledProgram program;
+  private readonly Refusals refusals;
+  private readonly HashSet<Declaration> refused = [];
+
+  /// <summary>Creates a checker that adds what it refuses to <paramref name="refusals"/>.</summary>
+  public SubsetChecker(CompiledProgram program, Refusals refusals) {
+    this.program = program;
+    this.refusals = refusals;
+  }
+
+  /// <summary>Checks the whole program and returns the names of its declarations.</summary>
+  public NameTable Check() {
+    CheckBuild();
+    new ProofChecker(program.Program, refusals, refused).Check();
+    foreach (var module in program.Modules.Where(module => Refuses(module.Definition))) {
+      refused.UnionWith(module.Declarations);
+    }
+
+    // Shapes come first, for the whole program: a use of a refused declaration is not refused again,
+    // so everything after this needs to know which declarations were.
+    foreach (var declaration in program.Declarations.Where(d => !refused.Contains(d)).ToList()) {
+      if (new DeclarationChecker(program, refusals).Refuses(declaration)) {
+        refused.Add(declaration);
+      }
+    }
+
+    var accepted = program.Declarations.Where(d => !refused.Contains(d)).ToList();
+    var names = new NameChecker(program, refusals).Check(accepted);
+    foreach (var declaration in accepted) {
+      var types = new TypeChecker(program, refusals);
+      switch (declaration) {
+        case DatatypeDecl datatype:
+          foreach (var field in datatype.Ctors.SelectMany(Datatypes.CompiledFields)) {
+            types.Check(field.Type, field.Origin);
+          }
+
+          break;
+        case TypeSynonymDecl synonym:
+          types.Check(synonym.Rhs, synonym.NameNode.Origin);
+          break;
+        case Function function:
+          CheckFunction(function, names, types);
+          break;
+      }
+    }
+
+    return names;
+  }
+
+  private void CheckBuild() {
+    var sources = program.Program.Compilation.RootSourceUris;
+    if (sources.Count != 1) {
+      refusals.Add(program.Program.GetStartOfFirstFileToken() ?? Token.Cli, "build",
+        "one Dart library comes from one Dafny file; give one file and let it include the others");
+    }
+
+    if (!program.Program.Options.Get(CommonOptionBag.UnicodeCharacters)) {
+      refusals.Add(program.Program.GetStartOfFirstFileToken() ?? Token.Cli, "build",
+        "strings are translated for Dafny's default --unicode-char:true");
+    }
+
+    // Dafny only warns about a loop or a forall statement without a body, which it takes on trust.
+    if (program.Program.Options.Get(CommonOptionBag.AllowWarnings)) {
+      refusals.Add(program.Program.GetStartOfFirstFileToken() ?? Token.Cli, "build",
+        "some of Dafny's warnings mean that a part of the proof is missing; "
+        + "remove --allow-warnings, or allow-warnings in the project file, and fix what Dafny warns about");
+    }
+  }
+
+  private bool Refuses(ModuleDefinition module) {
+    var problem =
+      module.ModuleKind != ModuleKindEnum.Concrete ? "it is abstract or replaceable, and only concrete modules have Dart"
+      : module.Implements != null ? "it refines another module, which is deferred"
+      : module.EnclosingModule is { IsDefaultModule: false } ? "it is nested in another module, which is deferred"
+      : null;
+    if (problem != null) {
+      refusals.Add(module.NameNode.Origin, $"module '{module.Name}'", problem);
+    }
+
+    return problem != null;
+  }
+
+  private void CheckFunction(Function function, NameTable names, TypeChecker types) {
+    foreach (var parameter in function.Ins.Where(p => !p.IsGhost)) {
+      types.Check(parameter.Type, parameter.Origin);
+    }
+
+    types.Check(function.ResultType, function.NameNode.Origin);
+    if (program.IsPublic(function)) {
+      CheckTotal(function);
+    }
+
+    new ExpressionChecker(program, refusals, refused, names, types, function).CheckBody();
+  }
+
+  private void CheckTotal(Function function) {
+    if (function.Req.Count > 0) {
+      refusals.Add(function.Req[0].E.Origin, $"requires clause on public function '{function.Name}'",
+        "a function that Dart can call must be total, because Dart callers are not verified; "
+        + "remove the precondition or leave the function out of the module's default export set");
+    }
+
+    foreach (var parameter in function.Ins.Where(p => !p.IsGhost && TypeFacts.ContainsNat(p.Type))) {
+      refusals.Add(parameter.Origin, $"parameter '{parameter.Name}' of public function '{function.Name}'",
+        "its type contains nat, and a Dart caller could pass a negative BigInt; "
+        + "use int or a bounded newtype, or leave the function out of the module's default export set");
+    }
+  }
+}

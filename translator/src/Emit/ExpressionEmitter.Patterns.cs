@@ -1,0 +1,59 @@
+using DafnyDart.Model;
+
+namespace DafnyDart.Emit;
+
+// The patterns of match.
+public sealed partial class ExpressionEmitter {
+  /// <summary>The Dart pattern for a Dafny pattern on a value of the given type.</summary>
+  public string Pattern(ExtendedPattern pattern, Type type) {
+    switch (pattern) {
+      case DisjunctivePattern either:
+        return string.Join(" || ", either.Alternatives.Select(alternative => Pattern(alternative, type)));
+      case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal }:
+        return StringLiteral.Of(literal);
+      case LitPattern { OptimisticallyDesugaredLit.Value: bool value }:
+        return value ? "true" : "false";
+      case LitPattern { OptimisticallyDesugaredLit.Value: BigInteger value } when TypeFacts.Newtype(type) != null:
+        return value.ToString();
+      case IdPattern { Arguments: null, ResolvedLit: null, Ctor: null } binder:
+        return IsBinding(binder) ? $"final {names.Local(binder.BoundVar!)}" : "_";
+      case IdPattern { Ctor: { } ctor, Arguments: not null } constructor:
+        return Constructor(constructor, ctor, type);
+      default:
+        throw new RefusalException(pattern.Origin, $"pattern of kind {pattern.GetType().Name}",
+          "the translator has no Dart for it");
+    }
+  }
+
+  private string Constructor(IdPattern pattern, DatatypeCtor ctor, Type type) {
+    var datatype = ctor.EnclosingDatatype!;
+    var typeArguments = TypeParameter.SubstitutionMap(datatype.TypeArgs, type.NormalizeExpand().TypeArgs);
+    var fields = ctor.Formals.Zip(pattern.Arguments!).Where(pair => !pair.First.IsGhost)
+      .Select(pair => (Field: pair.First, Pattern: pair.Second, Type: pair.First.Type.Subst(typeArguments)));
+    if (datatype is TupleTypeDecl) {
+      return $"({string.Join(", ", fields.Select(f => Pattern(f.Pattern, f.Type)))})";
+    }
+
+    var shape = Datatypes.ShapeOf(datatype);
+    if (shape == DatatypeShape.Enum) {
+      return names.Qualified(ctor);
+    }
+
+    var arguments = fields.Where(f => !MatchesAnything(f.Pattern)).Select(f => {
+      var field = NameTable.Field(f.Field);
+      var inner = Pattern(f.Pattern, f.Type);
+      return inner == $"final {field}" ? $":{inner}" : $"{field}: {inner}";
+    });
+    return $"{names.Of(shape == DatatypeShape.Record ? datatype : ctor)}({string.Join(", ", arguments)})";
+  }
+
+  private bool IsBinding(IdPattern pattern) =>
+    pattern.BoundVar is { } variable && !NameTable.IsWildcard(variable) && erasure.IsUsed(variable);
+
+  // Neither binds a variable nor can fail, so an object pattern can leave it out.
+  private bool MatchesAnything(ExtendedPattern pattern) => pattern is IdPattern id && (
+    id.Ctor != null
+      ? id.Ctor.EnclosingDatatype!.Ctors.Count == 1
+        && id.Ctor.Formals.Zip(id.Arguments!).All(pair => pair.First.IsGhost || MatchesAnything(pair.Second))
+      : id.ResolvedLit == null && !IsBinding(id));
+}

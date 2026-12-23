@@ -1,0 +1,62 @@
+using DafnyDart.Model;
+
+namespace DafnyDart.Check;
+
+/// <summary>
+/// The compiled variables of one function. It refuses a variable with the name of another one in
+/// scope, and two variables of the function that would get one Dart name.
+/// </summary>
+public sealed class VariableScope {
+  private readonly NameTable names;
+  private readonly Refusals refusals;
+  private readonly HashSet<string> typeParameters;
+  private readonly Dictionary<string, string> dafnyNames = [];
+  private readonly List<string> inScope = [];
+
+  /// <summary>Creates the scope of a function with its type parameters and compiled parameters.</summary>
+  public VariableScope(Function function, NameTable names, Refusals refusals) {
+    this.names = names;
+    this.refusals = refusals;
+    typeParameters = function.TypeArgs.Select(NameTable.Of).ToHashSet();
+    foreach (var parameter in function.Ins.Where(p => !p.IsGhost)) {
+      Declare(parameter);
+    }
+  }
+
+  /// <summary>How many variables are in scope; hand it to <see cref="Leave"/> to close what was opened since.</summary>
+  public int Enter() => inScope.Count;
+
+  /// <summary>Closes the scopes opened since <paramref name="mark"/>.</summary>
+  public void Leave(int mark) => inScope.RemoveRange(mark, inScope.Count - mark);
+
+  /// <summary>Brings a variable into scope. A ghost variable and a wildcard have no Dart name to clash.</summary>
+  public void Declare(IVariable variable) {
+    if (variable.IsGhost || NameTable.IsWildcard(variable)) {
+      return;
+    }
+
+    if (NameRules.Problem(variable.Name) is { } problem) {
+      refusals.Add(variable.Origin, $"name '{variable.Name}'", problem);
+      return;
+    }
+
+    var name = names.Local(variable);
+    if (inScope.Contains(variable.Name)) {
+      refusals.Add(variable.Origin, $"variable '{variable.Name}'",
+        "it has the name of another variable in scope, which Dart does not allow; rename one");
+    } else if (names.IsTopLevel(name)) {
+      RefuseName(variable, name, "a declaration of the library");
+    } else if (typeParameters.Contains(name)) {
+      RefuseName(variable, name, "a type parameter");
+    } else if (dafnyNames.TryGetValue(name, out var other) && other != variable.Name) {
+      RefuseName(variable, name, $"'{other}'");
+    }
+
+    dafnyNames.TryAdd(name, variable.Name);
+    inScope.Add(variable.Name);
+  }
+
+  private void RefuseName(IVariable variable, string name, string other) =>
+    refusals.Add(variable.Origin, $"name '{name}'",
+      $"the variable '{variable.Name}' and {other} would both have this name in Dart; rename one");
+}
