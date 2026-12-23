@@ -1,0 +1,17 @@
+name: histories
+description: >-
+  An undo history for any kind of value, with undo and redo proved to reverse
+  each other. Written and proved in Dafny. The worked example of the guide.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+dependencies:
+  dafny_values:
+    path: ../../packages/dafny_values
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

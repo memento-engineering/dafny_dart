@@ -1,0 +1,144 @@
+# dafny_dart
+
+A Dart backend for [Dafny](https://dafny.org). You write a specification and its code in Dafny,
+Dafny proves the code meets the specification, and `dafny_dart` writes the proven code out as
+plain Dart.
+
+The Dart it writes has no FFI and no native binary, so it runs wherever Dart runs, Flutter web
+included. An app depends on the result like any other package and needs neither Dafny nor .NET.
+
+> **Status: early.** The translator is being built against its first real package and is not
+> published. It is pinned to Dafny 4.11.0.
+
+## What it is for
+
+Some logic is worth proving instead of testing: a rule that must hold for every input, where a
+missed case costs more than a failed build. Dafny can prove such a rule. `dafny_dart` lets a Dart
+or Flutter app use the proven code directly.
+
+The intended shape is a small package of pure logic, proven once, with the rest of the app
+written in ordinary Dart around it. Parsing, files, network and UI stay in Dart. They hand the
+proven package values that are already parsed.
+
+## An example
+
+This Dafny:
+
+```dafny
+module Citations {
+  /** Where a citation points. */
+  datatype Target = Local(text: string) | Remote(register: string, text: string)
+
+  /** The state of an entry. */
+  datatype Status = Accepted | Rejected | Superseded(successor: Target)
+
+  function Describe(status: Status): string {
+    match status
+    case Accepted => "accepted"
+    case Rejected => "rejected"
+    case Superseded(successor) => "superseded by " + successor.text
+  }
+}
+```
+
+becomes a sealed class for each datatype, with one final subclass for each constructor, and a
+function with a `switch`:
+
+```dart
+/// The state of an entry.
+sealed class Status {
+  const Status();
+}
+
+final class Superseded extends Status {
+  const Superseded(this.successor);
+
+  final Target successor;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Superseded && other.successor == successor;
+
+  // hashCode and toString follow.
+}
+
+String describe(Status status) => switch (status) {
+  Accepted() => 'accepted',
+  Rejected() => 'rejected',
+  Superseded(:final successor) => 'superseded by ' + successor.text,
+};
+```
+
+Lemmas, ghost functions and specifications are not written out. They exist for the proof.
+
+## What is proven and what is not
+
+- **Proven:** the Dafny code meets its specification. Dafny checks this before any Dart is
+  written, and a failed proof writes nothing.
+- **Trusted, not proven:** the translator. It is tested in this repository against expected
+  output for every construct it accepts.
+- **Not covered:** the Dart you write around the generated code. A function you can call from
+  Dart therefore takes no precondition: it must give an answer for every input.
+
+## What Dafny it accepts
+
+The translator accepts a deliberate subset: datatypes, pure functions, `match`, sequences, sets,
+maps, tuples, strings and integers. It refuses everything else with an error that names the
+construct and its position. It never guesses.
+
+Classes, methods, loops, the heap, traits and reals are outside the subset.
+
+Three rules are worth knowing early:
+
+- **Integers.** A `newtype` whose range fits in 53 bits becomes a Dart `int`, which is exact on
+  the web. Plain `int` and `nat` become `BigInt`.
+- **Strings.** You can compare and join strings. Length and indexing are refused, because Dafny
+  counts Unicode characters and Dart counts UTF-16 code units.
+- **Equality.** Dafny compares values by content. Generated classes define `==` and `hashCode`
+  to match, and sequences, sets and maps use the value types in
+  [`packages/dafny_values`](packages/dafny_values).
+
+[`docs/subset.md`](docs/subset.md) is the full reference: every accepted construct, the Dart it
+becomes, and every refusal.
+
+## Is it for you?
+
+For a small part of most apps, yes. It pays for pure logic that must be right for every input,
+where the rule is simpler than the code: state machines, graph rules, permissions, money in whole
+units, merges. It does not pay for UI, I/O, timing, text handling or glue.
+
+[When to verify, and when not to](docs/when-to-use.md) covers both sides and what it costs.
+
+## Translating a file
+
+Set up the pinned Dafny and .NET once. They go into `.tools/` inside this checkout, and nothing
+is installed system-wide:
+
+```sh
+tool/bootstrap.sh
+tool/build.sh
+```
+
+Then translate. Dafny verifies the file first:
+
+```sh
+mkdir -p out
+tool/translate.sh my_rules.dfy out/my_rules   # writes out/my_rules.dart
+```
+
+Commit the generated file. It carries a header that names its source, and it is not edited by
+hand: change the Dafny and translate again.
+
+[Writing a verified package](docs/writing-a-verified-package.md) goes from an empty file to a
+package an app can call.
+
+## In this repository
+
+| | |
+|---|---|
+| [`docs/`](docs/index.md) | when to use it, how it works, a worked example, and the subset reference |
+| [`packages/dafny_values`](packages/dafny_values) | the value types generated code imports |
+| [`examples/histories`](examples/histories) | a small proven package, built step by step in [the guide](docs/writing-a-verified-package.md) |
+| [`examples/decisions_graph`](examples/decisions_graph) | the first real one: the citation graph of a decision register |
+| `translator/` | the translator, a Dafny plugin written in C# |
+| `tool/` | setup, build and translate scripts |
