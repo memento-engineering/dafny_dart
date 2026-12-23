@@ -18,15 +18,13 @@ library;
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq;
+
 /// A value that may be absent.
-sealed class Option<T> {
-  const Option();
-}
+sealed class const Option<T>();
 
 /// No value.
-final class None<T> extends Option<T> {
-  const None();
-
+final class const None<T>() extends Option<T> {
   @override
   bool operator ==(Object other) => other is None<Object?>;
 
@@ -38,11 +36,7 @@ final class None<T> extends Option<T> {
 }
 
 /// The value [value].
-final class Some<T> extends Option<T> {
-  const Some(this.value);
-
-  final T value;
-
+final class const Some<T>(final T value) extends Option<T> {
   @override
   bool operator ==(Object other) =>
       other is Some<Object?> && other.value == value;
@@ -55,16 +49,10 @@ final class Some<T> extends Option<T> {
 }
 
 /// The outcome of an operation that can fail.
-sealed class Result<T> {
-  const Result();
-}
+sealed class const Result<T>();
 
 /// The operation succeeded with [value].
-final class Ok<T> extends Result<T> {
-  const Ok(this.value);
-
-  final T value;
-
+final class const Ok<T>(final T value) extends Result<T> {
   @override
   bool operator ==(Object other) =>
       other is Ok<Object?> && other.value == value;
@@ -77,11 +65,7 @@ final class Ok<T> extends Result<T> {
 }
 
 /// The operation failed because of [error].
-final class Err<T> extends Result<T> {
-  const Err(this.error);
-
-  final GraphError error;
-
+final class const Err<T>(final GraphError error) extends Result<T> {
   @override
   bool operator ==(Object other) =>
       other is Err<Object?> && other.error == error;
@@ -94,20 +78,14 @@ final class Err<T> extends Result<T> {
 }
 
 /// Why a graph could not be built, or why a query has no answer.
-sealed class GraphError {
-  const GraphError();
-}
+sealed class const GraphError();
 
 /// The entries [first] and [second] both have the slug [slug].
-final class DuplicateSlug extends GraphError {
-  const DuplicateSlug(this.slug, this.first, this.second);
-
-  final String slug;
-
-  final Entry first;
-
-  final Entry second;
-
+final class const DuplicateSlug(
+  final String slug,
+  final Entry first,
+  final Entry second,
+) extends GraphError {
   @override
   bool operator ==(Object other) =>
       other is DuplicateSlug &&
@@ -124,15 +102,11 @@ final class DuplicateSlug extends GraphError {
 
 /// The legacy id [reference] of [second] already names [first]. The two are the same entry
 /// when an entry's legacy id repeats its own slug.
-final class DuplicateReference extends GraphError {
-  const DuplicateReference(this.reference, this.first, this.second);
-
-  final String reference;
-
-  final Entry first;
-
-  final Entry second;
-
+final class const DuplicateReference(
+  final String reference,
+  final Entry first,
+  final Entry second,
+) extends GraphError {
   @override
   bool operator ==(Object other) =>
       other is DuplicateReference &&
@@ -148,13 +122,10 @@ final class DuplicateReference extends GraphError {
 }
 
 /// The entry [source] cites [reference], which names no entry of the register.
-final class UnresolvedReference extends GraphError {
-  const UnresolvedReference(this.source, this.reference);
-
-  final String source;
-
-  final String reference;
-
+final class const UnresolvedReference(
+  final String source,
+  final String reference,
+) extends GraphError {
   @override
   bool operator ==(Object other) =>
       other is UnresolvedReference &&
@@ -169,11 +140,7 @@ final class UnresolvedReference extends GraphError {
 }
 
 /// A query asked for [reference], which names no entry of the register.
-final class UnknownReference extends GraphError {
-  const UnknownReference(this.reference);
-
-  final String reference;
-
+final class const UnknownReference(final String reference) extends GraphError {
   @override
   bool operator ==(Object other) =>
       other is UnknownReference && other.reference == reference;
@@ -186,11 +153,7 @@ final class UnknownReference extends GraphError {
 }
 
 /// The status text [status] says nothing about force.
-final class UnsupportedStatus extends GraphError {
-  const UnsupportedStatus(this.status);
-
-  final String status;
-
+final class const UnsupportedStatus(final String status) extends GraphError {
   @override
   bool operator ==(Object other) =>
       other is UnsupportedStatus && other.status == status;
@@ -203,14 +166,10 @@ final class UnsupportedStatus extends GraphError {
 }
 
 /// The status an entry declares, already parsed.
-sealed class Status {
-  const Status();
-}
+sealed class const Status();
 
 /// Declared as `accepted`.
-final class StatusAccepted extends Status {
-  const StatusAccepted();
-
+final class const StatusAccepted() extends Status {
   @override
   bool operator ==(Object other) => other is StatusAccepted;
 
@@ -222,9 +181,7 @@ final class StatusAccepted extends Status {
 }
 
 /// Declared as `deprecated`.
-final class StatusDeprecated extends Status {
-  const StatusDeprecated();
-
+final class const StatusDeprecated() extends Status {
   @override
   bool operator ==(Object other) => other is StatusDeprecated;
 
@@ -236,9 +193,7 @@ final class StatusDeprecated extends Status {
 }
 
 /// Declared as `rejected`.
-final class StatusRejected extends Status {
-  const StatusRejected();
-
+final class const StatusRejected() extends Status {
   @override
   bool operator ==(Object other) => other is StatusRejected;
 
@@ -250,9 +205,7 @@ final class StatusRejected extends Status {
 }
 
 /// Declared as `superseded by ...`: a cached value that does not remove force by itself.
-final class StatusSuperseded extends Status {
-  const StatusSuperseded();
-
+final class const StatusSuperseded() extends Status {
   @override
   bool operator ==(Object other) => other is StatusSuperseded;
 
@@ -264,11 +217,7 @@ final class StatusSuperseded extends Status {
 }
 
 /// Any other text, kept as written in [text].
-final class StatusUnsupported extends Status {
-  const StatusUnsupported(this.text);
-
-  final String text;
-
+final class const StatusUnsupported(final String text) extends Status {
   @override
   bool operator ==(Object other) =>
       other is StatusUnsupported && other.text == text;
@@ -281,19 +230,13 @@ final class StatusUnsupported extends Status {
 }
 
 /// A citation as written in an entry.
-sealed class Reference {
-  const Reference();
-
+sealed class const Reference() {
   String get text;
 }
 
 /// A slug or legacy id of this register.
-final class LocalReference extends Reference {
-  const LocalReference(this.text);
-
-  @override
-  final String text;
-
+final class const LocalReference(@override final String text)
+    extends Reference {
   @override
   bool operator ==(Object other) =>
       other is LocalReference && other.text == text;
@@ -306,12 +249,8 @@ final class LocalReference extends Reference {
 }
 
 /// An entry of another register: the text contains `#`.
-final class CrossRegisterReference extends Reference {
-  const CrossRegisterReference(this.text);
-
-  @override
-  final String text;
-
+final class const CrossRegisterReference(@override final String text)
+    extends Reference {
   @override
   bool operator ==(Object other) =>
       other is CrossRegisterReference && other.text == text;
@@ -324,35 +263,26 @@ final class CrossRegisterReference extends Reference {
 }
 
 /// One entry of the register: the part of it that the graph reads.
-final class Entry {
-  const Entry(
-    this.slug,
-    this.file,
-    this.legacyId,
-    this.status,
-    this.obsoletes,
-    this.updates,
-  );
-
+final class const Entry(
   /// The entry's identity, unique within its register.
-  final String slug;
+  final String slug,
 
   /// The file the entry came from. It identifies the entry in error messages, and no query reads
   /// it.
-  final String file;
+  final String file,
 
   /// An identifier kept from an older register, which also names the entry.
-  final Option<String> legacyId;
+  final Option<String> legacyId,
 
   /// The declared status.
-  final Status status;
+  final Status status,
 
   /// The entries this one replaces entirely.
-  final ValueSeq<Reference> obsoletes;
+  final ValueSeq<Reference> obsoletes,
 
   /// The entries this one amends, which remain in force.
-  final ValueSeq<Reference> updates;
-
+  final ValueSeq<Reference> updates,
+) {
   @override
   bool operator ==(Object other) =>
       other is Entry &&
@@ -382,21 +312,19 @@ enum EdgeKind {
 }
 
 /// An authored citation whose target is an entry of this register.
-final class Edge {
-  const Edge(this.source, this.target, this.reference, this.kind);
-
+final class const Edge(
   /// The slug of the entry that authored the edge.
-  final String source;
+  final String source,
 
   /// The slug of the entry the edge resolves to.
-  final String target;
+  final String target,
 
   /// The target as the source wrote it: a slug or a legacy id.
-  final String reference;
+  final String reference,
 
   /// Whether the source obsoletes or updates the target.
-  final EdgeKind kind;
-
+  final EdgeKind kind,
+) {
   @override
   bool operator ==(Object other) =>
       other is Edge &&
@@ -422,21 +350,19 @@ enum PendingReason {
 }
 
 /// An authored citation without a target in this register.
-final class PendingEdge {
-  const PendingEdge(this.source, this.reference, this.kind, this.reason);
-
+final class const PendingEdge(
   /// The slug of the entry that authored the edge.
-  final String source;
+  final String source,
 
   /// The target as the source wrote it.
-  final String reference;
+  final String reference,
 
   /// Whether the source obsoletes or updates the target.
-  final EdgeKind kind;
+  final EdgeKind kind,
 
   /// Why the edge is pending.
-  final PendingReason reason;
-
+  final PendingReason reason,
+) {
   @override
   bool operator ==(Object other) =>
       other is PendingEdge &&
@@ -477,21 +403,19 @@ enum Force {
 }
 
 /// A register with its citations resolved. Build one with [buildGraph].
-final class Graph {
-  const Graph(this.entries, this.references, this.edges, this.pendingEdges);
-
+final class const Graph(
   /// The entries, in register order.
-  final ValueSeq<Entry> entries;
+  final ValueSeq<Entry> entries,
 
   /// The entry that each slug and each legacy id names.
-  final ValueMap<String, Entry> references;
+  final ValueMap<String, Entry> references,
 
   /// The resolved edges, in authored order.
-  final ValueSeq<Edge> edges;
+  final ValueSeq<Edge> edges,
 
   /// The pending edges, in authored order.
-  final ValueSeq<PendingEdge> pendingEdges;
-
+  final ValueSeq<PendingEdge> pendingEdges,
+) {
   @override
   bool operator ==(Object other) =>
       other is Graph &&
@@ -508,43 +432,33 @@ final class Graph {
   String toString() => 'Graph($entries, $references, $edges, $pendingEdges)';
 }
 
-/// An entry that obsoletes itself, directly or through other entries.
-final class ObsoletesCycle {
-  const ObsoletesCycle(this.entry, this.members);
-
-  /// The slug of the entry.
-  final String entry;
-
-  /// The slugs of all entries that share a cycle with [entry], in register order. [entry] is one
-  /// of them.
-  final ValueSeq<String> members;
-
+/// Entries that obsolete each other, or one entry that obsoletes itself.
+final class const ObsoletesCycle(
+  /// The slugs of all entries of the cycle, in register order.
+  final ValueSeq<String> members,
+) {
   @override
   bool operator ==(Object other) =>
-      other is ObsoletesCycle &&
-      other.entry == entry &&
-      other.members == members;
+      other is ObsoletesCycle && other.members == members;
 
   @override
-  int get hashCode => Object.hash(ObsoletesCycle, entry, members);
+  int get hashCode => Object.hash(ObsoletesCycle, members);
 
   @override
-  String toString() => 'ObsoletesCycle($entry, $members)';
+  String toString() => 'ObsoletesCycle($members)';
 }
 
 /// One citation before resolution.
-final class _AuthoredEdge {
-  const _AuthoredEdge(this.source, this.reference, this.kind);
-
+final class const _AuthoredEdge(
   /// The slug of the entry that authored the edge.
-  final String source;
+  final String source,
 
   /// The target as parsed.
-  final Reference reference;
+  final Reference reference,
 
   /// Whether the source obsoletes or updates the target.
-  final EdgeKind kind;
-
+  final EdgeKind kind,
+) {
   @override
   bool operator ==(Object other) =>
       other is _AuthoredEdge &&
@@ -559,25 +473,48 @@ final class _AuthoredEdge {
   String toString() => '_AuthoredEdge($source, $reference, $kind)';
 }
 
-/// One step from an entry to another, both given by slug.
-final class _Step {
-  const _Step(this.from, this.to);
+/// The entries on the way from the entry where a search started to the one it looks at now.
+sealed class const _Trail();
 
-  /// Where the step starts.
-  final String from;
+/// The search has not started.
+final class const _TrailStart() extends _Trail {
+  @override
+  bool operator ==(Object other) => other is _TrailStart;
 
-  /// Where the step ends.
-  final String to;
+  @override
+  int get hashCode => (_TrailStart).hashCode;
 
+  @override
+  String toString() => '_TrailStart()';
+}
+
+/// One more stop on the trail.
+final class const _TrailStop(
+  /// The slugs of the stop: one entry, or several that are known to obsolete each other.
+  final ValueSet<String> members,
+
+  /// Whether each of [members] is known to obsolete itself, directly or through others.
+  final bool cyclic,
+
+  /// The slugs that [members] obsolete and the search has not looked at yet.
+  final ValueSeq<String> pending,
+
+  /// The stop before this one, which obsoletes a member of this one.
+  final _Trail before,
+) extends _Trail {
   @override
   bool operator ==(Object other) =>
-      other is _Step && other.from == from && other.to == to;
+      other is _TrailStop &&
+      other.members == members &&
+      other.cyclic == cyclic &&
+      other.pending == pending &&
+      other.before == before;
 
   @override
-  int get hashCode => Object.hash(_Step, from, to);
+  int get hashCode => Object.hash(_TrailStop, members, cyclic, pending, before);
 
   @override
-  String toString() => '_Step($from, $to)';
+  String toString() => '_TrailStop($members, $cyclic, $pending, $before)';
 }
 
 /// Resolves the citations of [entries].
@@ -587,7 +524,7 @@ final class _Step {
 /// the first offence in register order. An entry's obsoletes references come before its updates
 /// references.
 Result<Graph> buildGraph(ValueSeq<Entry> entries, UnresolvedMode mode) {
-  switch (_indexSlugs(entries, ValueMap<String, Entry>.empty())) {
+  switch (_indexSlugs(entries, .empty())) {
     case Err(:final error):
       return Err<Graph>(error);
     case Ok(value: final bySlug):
@@ -618,16 +555,18 @@ Result<ValueMap<String, Entry>> _indexSlugs(
   ValueSeq<Entry> entries,
   ValueMap<String, Entry> index,
 ) {
-  if (entries.isEmpty) {
-    return Ok<ValueMap<String, Entry>>(index);
+  while (true) {
+    if (entries.isEmpty) {
+      return Ok<ValueMap<String, Entry>>(index);
+    }
+    final Entry entry = entries[0];
+    if (index.containsKey(entry.slug)) {
+      return Err<ValueMap<String, Entry>>(
+        DuplicateSlug(entry.slug, index[entry.slug], entry),
+      );
+    }
+    (entries, index) = (entries.sublist(1), index.withEntry(entry.slug, entry));
   }
-  final Entry entry = entries[0];
-  if (index.containsKey(entry.slug)) {
-    return Err<ValueMap<String, Entry>>(
-      DuplicateSlug(entry.slug, index[entry.slug], entry),
-    );
-  }
-  return _indexSlugs(entries.sublist(1), index.withEntry(entry.slug, entry));
 }
 
 /// Adds the legacy id of each of [entries] to [index], failing on the first one already there.
@@ -635,30 +574,40 @@ Result<ValueMap<String, Entry>> _indexLegacyIds(
   ValueSeq<Entry> entries,
   ValueMap<String, Entry> index,
 ) {
-  if (entries.isEmpty) {
-    return Ok<ValueMap<String, Entry>>(index);
+  while (true) {
+    if (entries.isEmpty) {
+      return Ok<ValueMap<String, Entry>>(index);
+    }
+    final Entry entry = entries[0];
+    switch (entry.legacyId) {
+      case None():
+        entries = entries.sublist(1);
+        continue;
+      case Some(value: final id):
+        if (index.containsKey(id)) {
+          return Err<ValueMap<String, Entry>>(
+            DuplicateReference(id, index[id], entry),
+          );
+        }
+        (entries, index) = (entries.sublist(1), index.withEntry(id, entry));
+        continue;
+    }
   }
-  final Entry entry = entries[0];
-  return switch (entry.legacyId) {
-    None() => _indexLegacyIds(entries.sublist(1), index),
-    Some(value: final id) =>
-      index.containsKey(id)
-          ? Err<ValueMap<String, Entry>>(
-              DuplicateReference(id, index[id], entry),
-            )
-          : _indexLegacyIds(entries.sublist(1), index.withEntry(id, entry)),
-  };
 }
 
 /// Every citation of [entries], entry by entry, obsoletes before updates.
 ValueSeq<_AuthoredEdge> _authoredEdges(ValueSeq<Entry> entries) {
-  if (entries.isEmpty) {
-    return ValueSeq<_AuthoredEdge>.empty();
+  ValueSeq<_AuthoredEdge> acc = .empty();
+  while (true) {
+    if (entries.isEmpty) {
+      return acc;
+    }
+    final Entry entry = entries[0];
+    acc +=
+        _authoredFrom(entry.slug, entry.obsoletes, .obsoletes) +
+        _authoredFrom(entry.slug, entry.updates, .updates);
+    entries = entries.sublist(1);
   }
-  final Entry entry = entries[0];
-  return _authoredFrom(entry.slug, entry.obsoletes, EdgeKind.obsoletes) +
-      _authoredFrom(entry.slug, entry.updates, EdgeKind.updates) +
-      _authoredEdges(entries.sublist(1));
 }
 
 /// The citations of one entry and one kind, in the order written.
@@ -666,10 +615,18 @@ ValueSeq<_AuthoredEdge> _authoredFrom(
   String source,
   ValueSeq<Reference> references,
   EdgeKind kind,
-) => references.isEmpty
-    ? ValueSeq<_AuthoredEdge>.empty()
-    : ValueSeq<_AuthoredEdge>([_AuthoredEdge(source, references[0], kind)]) +
-          _authoredFrom(source, references.sublist(1), kind);
+) {
+  ValueSeq<_AuthoredEdge> acc = .empty();
+  while (true) {
+    if (references.isEmpty) {
+      return acc;
+    }
+    acc += ValueSeq<_AuthoredEdge>([
+      _AuthoredEdge(source, references[0], kind),
+    ]);
+    references = references.sublist(1);
+  }
+}
 
 /// Whether [reference] is local and absent from [index].
 bool _isUnresolved(Reference reference, ValueMap<String, Entry> index) =>
@@ -684,46 +641,60 @@ Option<_AuthoredEdge> _firstUnresolved(
   ValueMap<String, Entry> index,
   UnresolvedMode mode,
 ) {
-  if (mode == UnresolvedMode.keepUnresolved || authored.isEmpty) {
-    return const None<_AuthoredEdge>();
+  while (true) {
+    if (mode == .keepUnresolved || authored.isEmpty) {
+      return const None<_AuthoredEdge>();
+    }
+    if (_isUnresolved(authored[0].reference, index)) {
+      return Some<_AuthoredEdge>(authored[0]);
+    }
+    authored = authored.sublist(1);
   }
-  if (_isUnresolved(authored[0].reference, index)) {
-    return Some<_AuthoredEdge>(authored[0]);
-  }
-  return _firstUnresolved(authored.sublist(1), index, mode);
 }
 
 /// The citations that resolve through [index], in order.
 ValueSeq<Edge> _resolvedEdges(
   ValueSeq<_AuthoredEdge> authored,
   ValueMap<String, Entry> index,
-) => authored.isEmpty
-    ? ValueSeq<Edge>.empty()
-    : _resolvedEdge(authored[0], index) +
-          _resolvedEdges(authored.sublist(1), index);
+) {
+  ValueSeq<Edge> acc = .empty();
+  while (true) {
+    if (authored.isEmpty) {
+      return acc;
+    }
+    acc += _resolvedEdge(authored[0], index);
+    authored = authored.sublist(1);
+  }
+}
 
 /// The edge that [authored] resolves to, or nothing.
 ValueSeq<Edge> _resolvedEdge(
   _AuthoredEdge authored,
   ValueMap<String, Entry> index,
 ) => switch (authored.reference) {
-  CrossRegisterReference() => ValueSeq<Edge>.empty(),
+  CrossRegisterReference() => .empty(),
   LocalReference(:final text) =>
     index.containsKey(text)
         ? ValueSeq<Edge>([
             Edge(authored.source, index[text].slug, text, authored.kind),
           ])
-        : ValueSeq<Edge>.empty(),
+        : .empty(),
 };
 
 /// The citations that do not resolve through [index], in order.
 ValueSeq<PendingEdge> _pendingEdges(
   ValueSeq<_AuthoredEdge> authored,
   ValueMap<String, Entry> index,
-) => authored.isEmpty
-    ? ValueSeq<PendingEdge>.empty()
-    : _pendingFor(authored[0], index) +
-          _pendingEdges(authored.sublist(1), index);
+) {
+  ValueSeq<PendingEdge> acc = .empty();
+  while (true) {
+    if (authored.isEmpty) {
+      return acc;
+    }
+    acc += _pendingFor(authored[0], index);
+    authored = authored.sublist(1);
+  }
+}
 
 /// The pending edge that [authored] leaves, or nothing.
 ValueSeq<PendingEdge> _pendingFor(
@@ -731,23 +702,13 @@ ValueSeq<PendingEdge> _pendingFor(
   ValueMap<String, Entry> index,
 ) => switch (authored.reference) {
   CrossRegisterReference(:final text) => ValueSeq<PendingEdge>([
-    PendingEdge(
-      authored.source,
-      text,
-      authored.kind,
-      PendingReason.crossRegister,
-    ),
+    PendingEdge(authored.source, text, authored.kind, .crossRegister),
   ]),
   LocalReference(:final text) =>
     index.containsKey(text)
-        ? ValueSeq<PendingEdge>.empty()
+        ? .empty()
         : ValueSeq<PendingEdge>([
-            PendingEdge(
-              authored.source,
-              text,
-              authored.kind,
-              PendingReason.unresolved,
-            ),
+            PendingEdge(authored.source, text, authored.kind, .unresolved),
           ]),
 };
 
@@ -840,12 +801,12 @@ Result<Force> forceOf(Graph graph, String reference) {
 Result<bool> isBinding(Graph graph, String reference) =>
     switch (forceOf(graph, reference)) {
       Err(:final error) => Err<bool>(error),
-      Ok(value: final force) => Ok<bool>(force == Force.binding),
+      Ok(value: final force) => Ok<bool>(force == .binding),
     };
 
 /// Whether one of [edges] obsoletes the entry [slug].
 bool _isObsoleted(ValueSeq<Edge> edges, String slug) =>
-    edges.any((edge) => edge.kind == EdgeKind.obsoletes && edge.target == slug);
+    edges.any((edge) => edge.kind == .obsoletes && edge.target == slug);
 
 /// Whether the filter [wanted] admits [kind]. No filter admits both kinds.
 bool _admits(Option<EdgeKind> wanted, EdgeKind kind) => switch (wanted) {
@@ -859,14 +820,18 @@ ValueSeq<Edge> _edgesFrom(
   String slug,
   Option<EdgeKind> kind,
 ) {
-  if (edges.isEmpty) {
-    return ValueSeq<Edge>.empty();
+  ValueSeq<Edge> acc = .empty();
+  while (true) {
+    if (edges.isEmpty) {
+      return acc;
+    }
+    if (edges[0].source == slug && _admits(kind, edges[0].kind)) {
+      acc += ValueSeq<Edge>([edges[0]]);
+      edges = edges.sublist(1);
+      continue;
+    }
+    edges = edges.sublist(1);
   }
-  if (edges[0].source == slug && _admits(kind, edges[0].kind)) {
-    return ValueSeq<Edge>([edges[0]]) +
-        _edgesFrom(edges.sublist(1), slug, kind);
-  }
-  return _edgesFrom(edges.sublist(1), slug, kind);
 }
 
 /// The [edges] with the target [slug] that [kind] admits, in order.
@@ -875,13 +840,18 @@ ValueSeq<Edge> _edgesTo(
   String slug,
   Option<EdgeKind> kind,
 ) {
-  if (edges.isEmpty) {
-    return ValueSeq<Edge>.empty();
+  ValueSeq<Edge> acc = .empty();
+  while (true) {
+    if (edges.isEmpty) {
+      return acc;
+    }
+    if (edges[0].target == slug && _admits(kind, edges[0].kind)) {
+      acc += ValueSeq<Edge>([edges[0]]);
+      edges = edges.sublist(1);
+      continue;
+    }
+    edges = edges.sublist(1);
   }
-  if (edges[0].target == slug && _admits(kind, edges[0].kind)) {
-    return ValueSeq<Edge>([edges[0]]) + _edgesTo(edges.sublist(1), slug, kind);
-  }
-  return _edgesTo(edges.sublist(1), slug, kind);
 }
 
 /// The pending [edges] with the source [slug] that [kind] admits, in order.
@@ -890,113 +860,233 @@ ValueSeq<PendingEdge> _pendingEdgesFrom(
   String slug,
   Option<EdgeKind> kind,
 ) {
-  if (edges.isEmpty) {
-    return ValueSeq<PendingEdge>.empty();
+  ValueSeq<PendingEdge> acc = .empty();
+  while (true) {
+    if (edges.isEmpty) {
+      return acc;
+    }
+    if (edges[0].source == slug && _admits(kind, edges[0].kind)) {
+      acc += ValueSeq<PendingEdge>([edges[0]]);
+      edges = edges.sublist(1);
+      continue;
+    }
+    edges = edges.sublist(1);
   }
-  if (edges[0].source == slug && _admits(kind, edges[0].kind)) {
-    return ValueSeq<PendingEdge>([edges[0]]) +
-        _pendingEdgesFrom(edges.sublist(1), slug, kind);
-  }
-  return _pendingEdgesFrom(edges.sublist(1), slug, kind);
 }
 
 /// The source of each of [edges], in order.
-ValueSeq<String> _sources(ValueSeq<Edge> edges) => edges.isEmpty
-    ? ValueSeq<String>.empty()
-    : ValueSeq<String>([edges[0].source]) + _sources(edges.sublist(1));
-
-/// Every entry that lies on a cycle of resolved obsoletes edges, in register order.
-///
-/// An entry that is superseded by an entry on a cycle, but does not lie on one, is not listed.
-/// Updates edges and pending edges never form a cycle.
-ValueSeq<ObsoletesCycle> obsoletesCycles(Graph graph) => _cyclesThrough(
-  graph.entries,
-  graph.entries,
-  _obsoletesSteps(graph.edges),
-  _obsoletedBySteps(graph.edges),
-);
-
-/// The cycles through each of [candidates]. [forward] holds the obsoletes steps, [backward] the
-/// same steps reversed, and [entries] is the whole register.
-ValueSeq<ObsoletesCycle> _cyclesThrough(
-  ValueSeq<Entry> candidates,
-  ValueSeq<Entry> entries,
-  ValueSet<_Step> forward,
-  ValueSet<_Step> backward,
-) {
-  if (candidates.isEmpty) {
-    return ValueSeq<ObsoletesCycle>.empty();
+ValueSeq<String> _sources(ValueSeq<Edge> edges) {
+  ValueSeq<String> acc = .empty();
+  while (true) {
+    if (edges.isEmpty) {
+      return acc;
+    }
+    acc += ValueSeq<String>([edges[0].source]);
+    edges = edges.sublist(1);
   }
-  final String slug = candidates[0].slug;
-  final ValueSet<String> after = _reachableFrom(forward, slug);
-  final ValueSeq<ObsoletesCycle> rest = _cyclesThrough(
-    candidates.sublist(1),
-    entries,
-    forward,
-    backward,
-  );
-  if (after.contains(slug)) {
-    return ValueSeq<ObsoletesCycle>([
-          ObsoletesCycle(
-            slug,
-            _slugsIn(
-              entries,
-              after.intersection(_reachableFrom(backward, slug)),
-            ),
-          ),
-        ]) +
-        rest;
-  }
-  return rest;
 }
 
-/// The steps from each obsoleting entry to the entry it obsoletes.
-ValueSet<_Step> _obsoletesSteps(ValueSeq<Edge> edges) => ValueSet<_Step>([
-  for (final edge in edges)
-    if (edge.kind == EdgeKind.obsoletes) _Step(edge.source, edge.target),
-]);
-
-/// The steps from each obsoleted entry to the entry that obsoletes it.
-ValueSet<_Step> _obsoletedBySteps(ValueSeq<Edge> edges) => ValueSet<_Step>([
-  for (final edge in edges)
-    if (edge.kind == EdgeKind.obsoletes) _Step(edge.target, edge.source),
-]);
-
-/// Every slug that one or more of [steps] lead to from [slug].
-ValueSet<String> _reachableFrom(ValueSet<_Step> steps, String slug) => _closure(
-  steps,
-  _next(steps, ValueSet<String>([slug])),
-  ValueSet<String>.empty(),
+/// The cycles of resolved obsoletes edges, in the register order of their first members.
+///
+/// Entries belong to one cycle when each leads to the other by following obsoletes edges, so two
+/// rings that share an entry are one cycle, and no entry is in two. An entry that is superseded by
+/// a member of a cycle, but does not lie on one, is not listed. Updates edges and pending edges
+/// never form a cycle.
+ValueSeq<ObsoletesCycle> obsoletesCycles(Graph graph) => _cyclesInOrder(
+  graph.entries,
+  graph.entries,
+  _cyclesFrom(
+    graph.edges,
+    graph.entries,
+    const _TrailStart(),
+    .empty(),
+    .empty(),
+  ),
+  .empty(),
 );
 
-/// Every slug that one of [steps] leads to from a member of [slugs].
-ValueSet<String> _next(ValueSet<_Step> steps, ValueSet<String> slugs) =>
-    ValueSet<String>([
-      for (final step in steps)
-        if (slugs.contains(step.from)) step.to,
-    ]);
+/// [found] and the cycles that a depth-first search still finds.
+///
+/// The search follows obsoletes edges from each of [starts]. When it comes back to a stop of
+/// [trail], everything from that stop on is one cycle and becomes one stop. When the last stop has
+/// nothing pending, it can grow no more, and its members are [done].
+ValueSeq<ValueSet<String>> _cyclesFrom(
+  ValueSeq<Edge> edges,
+  ValueSeq<Entry> starts,
+  _Trail trail,
+  ValueSet<String> done,
+  ValueSeq<ValueSet<String>> found,
+) {
+  while (true) {
+    switch (trail) {
+      case _TrailStart():
+        if (starts.isEmpty) {
+          return found;
+        }
+        if (done.contains(starts[0].slug)) {
+          (starts, trail) = (starts.sublist(1), const _TrailStart());
+          continue;
+        }
+        (starts, trail) = (
+          starts.sublist(1),
+          _stopAt(edges, starts[0].slug, const _TrailStart()),
+        );
+        continue;
+      case _TrailStop(
+        :final members,
+        :final cyclic,
+        :final pending,
+        :final before,
+      ):
+        if (pending.isEmpty) {
+          (trail, done, found) = (
+            before,
+            done.union(members),
+            cyclic ? found + ValueSeq<ValueSet<String>>([members]) : found,
+          );
+          continue;
+        }
+        final _Trail rest = _TrailStop(
+          members,
+          cyclic,
+          pending.sublist(1),
+          before,
+        );
+        if (done.contains(pending[0])) {
+          trail = rest;
+          continue;
+        }
+        if (_isOnTrail(rest, pending[0])) {
+          trail = _closedAt(rest, pending[0]);
+          continue;
+        }
+        trail = _stopAt(edges, pending[0], rest);
+        continue;
+    }
+  }
+}
 
-/// [seen], [frontier], and everything that [steps] lead to from [frontier], one level at a time.
-ValueSet<String> _closure(
-  ValueSet<_Step> steps,
-  ValueSet<String> frontier,
-  ValueSet<String> seen,
-) => frontier.isSubsetOf(seen)
-    ? seen
-    : _closure(
-        steps,
-        _next(steps, frontier.difference(seen)),
-        seen.union(frontier),
-      );
+/// The trail [before] with one more stop, the entry [slug].
+_Trail _stopAt(ValueSeq<Edge> edges, String slug, _Trail before) => _TrailStop(
+  ValueSet<String>([slug]),
+  false,
+  _obsoletedFrom(edges, slug),
+  before,
+);
+
+/// The slugs that the entry [slug] obsoletes, in the order of [edges].
+ValueSeq<String> _obsoletedFrom(ValueSeq<Edge> edges, String slug) {
+  ValueSeq<String> acc = .empty();
+  while (true) {
+    if (edges.isEmpty) {
+      return acc;
+    }
+    if (edges[0].kind == .obsoletes && edges[0].source == slug) {
+      acc += ValueSeq<String>([edges[0].target]);
+      edges = edges.sublist(1);
+      continue;
+    }
+    edges = edges.sublist(1);
+  }
+}
+
+/// Whether [slug] is a member of one of the stops of [trail].
+bool _isOnTrail(_Trail trail, String slug) {
+  while (true) {
+    switch (trail) {
+      case _TrailStart():
+        return false;
+      case _TrailStop(:final members, :final before):
+        if (members.contains(slug)) {
+          return true;
+        }
+        trail = before;
+        continue;
+    }
+  }
+}
+
+/// [trail] with every stop from the one that has [slug] on joined into one cycle.
+_Trail _closedAt(_Trail trail, String slug) {
+  while (true) {
+    switch (trail) {
+      case _TrailStart():
+        return const _TrailStart();
+      case _TrailStop(:final members, :final pending, :final before):
+        if (members.contains(slug)) {
+          return _TrailStop(members, true, pending, before);
+        }
+        trail = _joined(members, pending, before);
+        continue;
+    }
+  }
+}
+
+/// The trail [before] with [members] and [pending] added to its last stop.
+_Trail _joined(
+  ValueSet<String> members,
+  ValueSeq<String> pending,
+  _Trail before,
+) => switch (before) {
+  _TrailStart() => const _TrailStart(),
+  _TrailStop(
+    members: final others,
+    :final cyclic,
+    pending: final more,
+    before: final start,
+  ) =>
+    _TrailStop(others.union(members), cyclic, pending + more, start),
+};
+
+/// The cycles among [cycles] that have one of [candidates] and none of [reported], each with its
+/// members in the order of [entries], the whole register.
+ValueSeq<ObsoletesCycle> _cyclesInOrder(
+  ValueSeq<Entry> candidates,
+  ValueSeq<Entry> entries,
+  ValueSeq<ValueSet<String>> cycles,
+  ValueSet<String> reported,
+) {
+  ValueSeq<ObsoletesCycle> acc = .empty();
+  while (true) {
+    if (candidates.isEmpty) {
+      return acc;
+    }
+    final String slug = candidates[0].slug;
+    final ValueSet<String> cycle = _cycleWith(cycles, slug);
+    if (reported.contains(slug) || !cycle.contains(slug)) {
+      candidates = candidates.sublist(1);
+      continue;
+    }
+    acc += ValueSeq<ObsoletesCycle>([ObsoletesCycle(_slugsIn(entries, cycle))]);
+    (candidates, reported) = (candidates.sublist(1), reported.union(cycle));
+  }
+}
+
+/// The first of [cycles] that has the member [slug], or nothing.
+ValueSet<String> _cycleWith(ValueSeq<ValueSet<String>> cycles, String slug) {
+  while (true) {
+    if (cycles.isEmpty) {
+      return .empty();
+    }
+    if (cycles[0].contains(slug)) {
+      return cycles[0];
+    }
+    cycles = cycles.sublist(1);
+  }
+}
 
 /// The slugs of those [entries] whose slug is in [slugs], in register order.
 ValueSeq<String> _slugsIn(ValueSeq<Entry> entries, ValueSet<String> slugs) {
-  if (entries.isEmpty) {
-    return ValueSeq<String>.empty();
+  ValueSeq<String> acc = .empty();
+  while (true) {
+    if (entries.isEmpty) {
+      return acc;
+    }
+    if (slugs.contains(entries[0].slug)) {
+      acc += ValueSeq<String>([entries[0].slug]);
+      entries = entries.sublist(1);
+      continue;
+    }
+    entries = entries.sublist(1);
   }
-  if (slugs.contains(entries[0].slug)) {
-    return ValueSeq<String>([entries[0].slug]) +
-        _slugsIn(entries.sublist(1), slugs);
-  }
-  return _slugsIn(entries.sublist(1), slugs);
 }

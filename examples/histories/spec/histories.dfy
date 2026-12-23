@@ -74,4 +74,27 @@ module Histories {
     ensures Everything(Undo(history)) == Everything(history)
     ensures Everything(Redo(history)) == Everything(history)
   {}
+
+  /** A new history has one value, with nothing to undo or redo. */
+  lemma StartHoldsOnlyItsValue<T>(value: T)
+    ensures Start(value).present == value
+    ensures Everything(Start(value)) == [value]
+    ensures !CanUndo(Start(value)) && !CanRedo(Start(value))
+  {}
+
+  /** A recorded value is current, can be undone, and leaves nothing to redo. */
+  lemma RecordMakesCurrent<T>(history: History<T>, value: T)
+    ensures Record(history, value).present == value
+    ensures CanUndo(Record(history, value)) && !CanRedo(Record(history, value))
+  {}
+
+  /** [CanUndo] holds exactly when [Undo] would change the history. */
+  lemma CanUndoIffUndoChanges<T>(history: History<T>)
+    ensures CanUndo(history) <==> Undo(history) != history
+  {}
+
+  /** [CanRedo] holds exactly when [Redo] would change the history. */
+  lemma CanRedoIffRedoChanges<T>(history: History<T>)
+    ensures CanRedo(history) <==> Redo(history) != history
+  {}
 }

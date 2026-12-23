@@ -178,9 +178,12 @@ def declarations(tokens):
             first -= 1
         ghost = word == "lemma" or any(tokens[k].text in ("ghost", "least", "greatest", "twostate")
                                        for k in range(first, i))
-        decl = Decl(word, tokens[i + 1].text, ghost, first, tokens[first].start)
+        at = i + 1
+        while tokens[at].text == "{":  # attributes stand before the name
+            at = closing(tokens, at) + 1
+        decl = Decl(word, tokens[at].text, ghost, first, tokens[first].start)
         if word in ("function", "predicate", "lemma", "method"):
-            brace = body_open(tokens, i + 2)
+            brace = body_open(tokens, at + 1)
             if brace is not None:
                 decl.body = (brace, closing(tokens, brace))
                 decl.last = decl.body[1]

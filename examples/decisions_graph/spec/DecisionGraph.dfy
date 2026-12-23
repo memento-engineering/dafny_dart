@@ -148,14 +148,9 @@ module DecisionGraph {
     pendingEdges: seq<PendingEdge>
   )
 
-  /** An entry that obsoletes itself, directly or through other entries. */
+  /** Entries that obsolete each other, or one entry that obsoletes itself. */
   datatype ObsoletesCycle = ObsoletesCycle(
-    /** The slug of the entry. */
-    entry: string,
-    /**
-     * The slugs of all entries that share a cycle with [entry], in register order. [entry] is one
-     * of them.
-     */
+    /** The slugs of all entries of the cycle, in register order. */
     members: seq<string>
   )
 
@@ -169,13 +164,20 @@ module DecisionGraph {
     kind: EdgeKind
   )
 
-  /** One step from an entry to another, both given by slug. */
-  datatype Step = Step(
-    /** Where the step starts. */
-    from: string,
-    /** Where the step ends. */
-    to: string
-  )
+  /** The entries on the way from the entry where a search started to the one it looks at now. */
+  datatype Trail =
+    | /** The search has not started. */ TrailStart
+    | /** One more stop on the trail. */
+      TrailStop(
+        /** The slugs of the stop: one entry, or several that are known to obsolete each other. */
+        members: set<string>,
+        /** Whether each of [members] is known to obsolete itself, directly or through others. */
+        cyclic: bool,
+        /** The slugs that [members] obsolete and the search has not looked at yet. */
+        pending: seq<string>,
+        /** The stop before this one, which obsoletes a member of this one. */
+        before: Trail
+      )
 
   // ---------------------------------------------------------------------------------------------
   // Building
@@ -205,7 +207,8 @@ module DecisionGraph {
   }
 
   /** Adds the slug of each of [entries] to [index], failing on the first slug already there. */
-  function IndexSlugs(entries: seq<Entry>, index: map<string, Entry>): Result<map<string, Entry>> {
+  function {:tailrecursion} IndexSlugs(entries: seq<Entry>, index: map<string,
+                                       Entry>): Result<map<string, Entry>> {
     if |entries| == 0 then Ok(index)
     else
       var entry := entries[0];
@@ -214,7 +217,8 @@ module DecisionGraph {
   }
 
   /** Adds the legacy id of each of [entries] to [index], failing on the first one already there. */
-  function IndexLegacyIds(entries: seq<Entry>, index: map<string, Entry>): Result<map<string, Entry>> {
+  function {:tailrecursion} IndexLegacyIds(entries: seq<Entry>, index: map<string,
+                                           Entry>): Result<map<string, Entry>> {
     if |entries| == 0 then Ok(index)
     else
       var entry := entries[0];
@@ -226,7 +230,7 @@ module DecisionGraph {
   }
 
   /** Every citation of [entries], entry by entry, obsoletes before updates. */
-  function AuthoredEdges(entries: seq<Entry>): seq<AuthoredEdge> {
+  function {:tailrecursion} AuthoredEdges(entries: seq<Entry>): seq<AuthoredEdge> {
     if |entries| == 0 then []
     else
       var entry := entries[0];
@@ -236,7 +240,8 @@ module DecisionGraph {
   }
 
   /** The citations of one entry and one kind, in the order written. */
-  function AuthoredFrom(source: string, references: seq<Reference>, kind: EdgeKind): seq<AuthoredEdge> {
+  function {:tailrecursion} AuthoredFrom(source: string, references: seq<Reference>,
+                                         kind: EdgeKind): seq<AuthoredEdge> {
     if |references| == 0 then []
     else [AuthoredEdge(source, references[0], kind)] + AuthoredFrom(source, references[1..], kind)
   }
@@ -249,7 +254,8 @@ module DecisionGraph {
   }
 
   /** The first unresolved citation when [mode] forbids them, and none otherwise. */
-  function FirstUnresolved(authored: seq<AuthoredEdge>, index: map<string, Entry>, mode: UnresolvedMode)
+  function {:tailrecursion} FirstUnresolved(authored: seq<AuthoredEdge>, index: map<string, Entry>,
+                                            mode: UnresolvedMode)
     : Option<AuthoredEdge>
   {
     if mode == KeepUnresolved || |authored| == 0 then None
@@ -258,7 +264,7 @@ module DecisionGraph {
   }
 
   /** The citations that resolve through [index], in order. */
-  function ResolvedEdges(authored: seq<AuthoredEdge>, index: map<string, Entry>): seq<Edge> {
+  function {:tailrecursion} ResolvedEdges(authored: seq<AuthoredEdge>, index: map<string, Entry>): seq<Edge> {
     if |authored| == 0 then []
     else ResolvedEdge(authored[0], index) + ResolvedEdges(authored[1..], index)
   }
@@ -272,7 +278,8 @@ module DecisionGraph {
   }
 
   /** The citations that do not resolve through [index], in order. */
-  function PendingEdges(authored: seq<AuthoredEdge>, index: map<string, Entry>): seq<PendingEdge> {
+  function {:tailrecursion} PendingEdges(authored: seq<AuthoredEdge>, index: map<string,
+                                         Entry>): seq<PendingEdge> {
     if |authored| == 0 then []
     else PendingFor(authored[0], index) + PendingEdges(authored[1..], index)
   }
@@ -377,7 +384,7 @@ module DecisionGraph {
   }
 
   /** The [edges] with the source [slug] that [kind] admits, in order. */
-  function EdgesFrom(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>): seq<Edge> {
+  function {:tailrecursion} EdgesFrom(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>): seq<Edge> {
     if |edges| == 0 then []
     else if edges[0].source == slug && Admits(kind, edges[0].kind)
     then [edges[0]] + EdgesFrom(edges[1..], slug, kind)
@@ -385,7 +392,7 @@ module DecisionGraph {
   }
 
   /** The [edges] with the target [slug] that [kind] admits, in order. */
-  function EdgesTo(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>): seq<Edge> {
+  function {:tailrecursion} EdgesTo(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>): seq<Edge> {
     if |edges| == 0 then []
     else if edges[0].target == slug && Admits(kind, edges[0].kind)
     then [edges[0]] + EdgesTo(edges[1..], slug, kind)
@@ -393,7 +400,8 @@ module DecisionGraph {
   }
 
   /** The pending [edges] with the source [slug] that [kind] admits, in order. */
-  function PendingEdgesFrom(edges: seq<PendingEdge>, slug: string, kind: Option<EdgeKind>): seq<PendingEdge> {
+  function {:tailrecursion} PendingEdgesFrom(edges: seq<PendingEdge>, slug: string,
+                                             kind: Option<EdgeKind>): seq<PendingEdge> {
     if |edges| == 0 then []
     else if edges[0].source == slug && Admits(kind, edges[0].kind)
     then [edges[0]] + PendingEdgesFrom(edges[1..], slug, kind)
@@ -401,7 +409,7 @@ module DecisionGraph {
   }
 
   /** The source of each of [edges], in order. */
-  function Sources(edges: seq<Edge>): seq<string> {
+  function {:tailrecursion} Sources(edges: seq<Edge>): seq<string> {
     if |edges| == 0 then [] else [edges[0].source] + Sources(edges[1..])
   }
 
@@ -410,64 +418,126 @@ module DecisionGraph {
   // ---------------------------------------------------------------------------------------------
 
   /**
-   * Every entry that lies on a cycle of resolved obsoletes edges, in register order.
+   * The cycles of resolved obsoletes edges, in the register order of their first members.
    *
-   * An entry that is superseded by an entry on a cycle, but does not lie on one, is not listed.
-   * Updates edges and pending edges never form a cycle.
+   * Entries belong to one cycle when each leads to the other by following obsoletes edges, so two
+   * rings that share an entry are one cycle, and no entry is in two. An entry that is superseded by
+   * a member of a cycle, but does not lie on one, is not listed. Updates edges and pending edges
+   * never form a cycle.
    */
   function ObsoletesCycles(graph: Graph): seq<ObsoletesCycle> {
-    CyclesThrough(graph.entries, graph.entries, ObsoletesSteps(graph.edges), ObsoletedBySteps(graph.edges))
+    CyclesInOrder(graph.entries, graph.entries, CyclesFrom(graph.edges, graph.entries, TrailStart, {}, []), {})
   }
 
   /**
-   * The cycles through each of [candidates]. [forward] holds the obsoletes steps, [backward] the
-   * same steps reversed, and [entries] is the whole register.
+   * [found] and the cycles that a depth-first search still finds.
+   *
+   * The search follows obsoletes edges from each of [starts]. When it comes back to a stop of
+   * [trail], everything from that stop on is one cycle and becomes one stop. When the last stop has
+   * nothing pending, it can grow no more, and its members are [done].
    */
-  function CyclesThrough(candidates: seq<Entry>, entries: seq<Entry>, forward: set<Step>, backward: set<Step>)
-    : seq<ObsoletesCycle>
+  function {:tailrecursion} CyclesFrom(edges: seq<Edge>, starts: seq<Entry>, trail: Trail, done: set<string>,
+                                       found: seq<set<string>>): seq<set<string>>
+    decreases Unvisited(edges, starts, trail, done), PendingCount(trail), |starts| + Length(trail)
+  {
+    match trail
+    case TrailStart =>
+      if |starts| == 0 then found
+      else if starts[0].slug in done then CyclesFrom(edges, starts[1..], TrailStart, done, found)
+      else CyclesFrom(edges, starts[1..], StopAt(edges, starts[0].slug, TrailStart), done, found)
+    case TrailStop(members, cyclic, pending, before) =>
+      if |pending| == 0 then
+        CyclesFrom(edges, starts, before, done + members, if cyclic then found + [members] else found)
+      else
+        var rest := TrailStop(members, cyclic, pending[1..], before);
+        if pending[0] in done then CyclesFrom(edges, starts, rest, done, found)
+        else if IsOnTrail(rest, pending[0]) then CyclesFrom(edges, starts, ClosedAt(rest, pending[0]), done, found)
+        else CyclesFrom(edges, starts, StopAt(edges, pending[0], rest), done, found)
+  }
+
+  /** The trail [before] with one more stop, the entry [slug]. */
+  function StopAt(edges: seq<Edge>, slug: string, before: Trail): Trail
+    ensures OnTrail(StopAt(edges, slug, before)) == {slug} + OnTrail(before)
+    ensures Pending(StopAt(edges, slug, before)) <= Ends(ObsoletesSteps(edges)) + Pending(before)
+  {
+    TrailStop({slug}, false, ObsoletedFrom(edges, slug), before)
+  }
+
+  /** The slugs that the entry [slug] obsoletes, in the order of [edges]. */
+  function {:tailrecursion} ObsoletedFrom(edges: seq<Edge>, slug: string): seq<string>
+    ensures forall target :: target in ObsoletedFrom(edges, slug) <==> (slug, target) in ObsoletesSteps(edges)
+  {
+    if |edges| == 0 then []
+    else if edges[0].kind == Obsoletes && edges[0].source == slug
+    then [edges[0].target] + ObsoletedFrom(edges[1..], slug)
+    else ObsoletedFrom(edges[1..], slug)
+  }
+
+  /** Whether [slug] is a member of one of the stops of [trail]. */
+  predicate {:tailrecursion} IsOnTrail(trail: Trail, slug: string)
+    ensures IsOnTrail(trail, slug) <==> slug in OnTrail(trail)
+  {
+    match trail
+    case TrailStart => false
+    case TrailStop(members, _, _, before) => if slug in members then true else IsOnTrail(before, slug)
+  }
+
+  /** [trail] with every stop from the one that has [slug] on joined into one cycle. */
+  function {:tailrecursion} ClosedAt(trail: Trail, slug: string): Trail
+    requires IsOnTrail(trail, slug)
+    decreases Length(trail)
+    ensures OnTrail(ClosedAt(trail, slug)) == OnTrail(trail)
+    ensures Pending(ClosedAt(trail, slug)) == Pending(trail)
+    ensures PendingCount(ClosedAt(trail, slug)) == PendingCount(trail)
+  {
+    match trail
+    case TrailStart => TrailStart
+    case TrailStop(members, _, pending, before) =>
+      if slug in members then TrailStop(members, true, pending, before)
+      else ClosedAt(Joined(members, pending, before), slug)
+  }
+
+  /** The trail [before] with [members] and [pending] added to its last stop. */
+  function Joined(members: set<string>, pending: seq<string>, before: Trail): Trail
+    ensures Length(Joined(members, pending, before)) == Length(before)
+    ensures before.TrailStop? ==>
+              var joined := Joined(members, pending, before);
+              && OnTrail(joined) == members + OnTrail(before)
+              && Pending(joined) == (set slug <- pending) + Pending(before)
+              && PendingCount(joined) == |pending| + PendingCount(before)
+  {
+    match before
+    case TrailStart => TrailStart
+    case TrailStop(others, cyclic, more, start) => TrailStop(others + members, cyclic, pending + more, start)
+  }
+
+  /**
+   * The cycles among [cycles] that have one of [candidates] and none of [reported], each with its
+   * members in the order of [entries], the whole register.
+   */
+  function {:tailrecursion} CyclesInOrder(candidates: seq<Entry>, entries: seq<Entry>,
+                                          cycles: seq<set<string>>,
+                                          reported: set<string>): seq<ObsoletesCycle>
   {
     if |candidates| == 0 then []
     else
       var slug := candidates[0].slug;
-      var after := ReachableFrom(forward, slug);
-      var rest := CyclesThrough(candidates[1..], entries, forward, backward);
-      if slug in after
-      then [ObsoletesCycle(slug, SlugsIn(entries, after * ReachableFrom(backward, slug)))] + rest
-      else rest
+      var cycle := CycleWith(cycles, slug);
+      if slug in reported || slug !in cycle then CyclesInOrder(candidates[1..], entries, cycles, reported)
+      else
+        [ObsoletesCycle(SlugsIn(entries, cycle))]
+        + CyclesInOrder(candidates[1..], entries, cycles, reported + cycle)
   }
 
-  /** The steps from each obsoleting entry to the entry it obsoletes. */
-  function ObsoletesSteps(edges: seq<Edge>): set<Step> {
-    set edge <- edges | edge.kind == Obsoletes :: Step(edge.source, edge.target)
-  }
-
-  /** The steps from each obsoleted entry to the entry that obsoletes it. */
-  function ObsoletedBySteps(edges: seq<Edge>): set<Step> {
-    set edge <- edges | edge.kind == Obsoletes :: Step(edge.target, edge.source)
-  }
-
-  /** Every slug that one or more of [steps] lead to from [slug]. */
-  function ReachableFrom(steps: set<Step>, slug: string): set<string> {
-    Closure(steps, Next(steps, {slug}), {})
-  }
-
-  /** Every slug that one of [steps] leads to from a member of [slugs]. */
-  function Next(steps: set<Step>, slugs: set<string>): set<string>
-    ensures Next(steps, slugs) <= Ends(steps)
-  {
-    set step <- steps | step.from in slugs :: step.to
-  }
-
-  /** [seen], [frontier], and everything that [steps] lead to from [frontier], one level at a time. */
-  function Closure(steps: set<Step>, frontier: set<string>, seen: set<string>): set<string>
-    decreases Ends(steps) + frontier - seen
-  {
-    if frontier <= seen then seen
-    else Closure(steps, Next(steps, frontier - seen), seen + frontier)
+  /** The first of [cycles] that has the member [slug], or nothing. */
+  function {:tailrecursion} CycleWith(cycles: seq<set<string>>, slug: string): set<string> {
+    if |cycles| == 0 then {}
+    else if slug in cycles[0] then cycles[0]
+    else CycleWith(cycles[1..], slug)
   }
 
   /** The slugs of those [entries] whose slug is in [slugs], in register order. */
-  function SlugsIn(entries: seq<Entry>, slugs: set<string>): seq<string> {
+  function {:tailrecursion} SlugsIn(entries: seq<Entry>, slugs: set<string>): seq<string> {
     if |entries| == 0 then []
     else if entries[0].slug in slugs then [entries[0].slug] + SlugsIn(entries[1..], slugs)
     else SlugsIn(entries[1..], slugs)
@@ -477,9 +547,55 @@ module DecisionGraph {
   // Specification (ghost from here on)
   // =============================================================================================
 
+  // A step is a pair of slugs: where it starts and where it ends.
+
+  /** The steps from each obsoleting entry to the entry it obsoletes. */
+  ghost function ObsoletesSteps(edges: seq<Edge>): set<(string, string)> {
+    set edge <- edges | edge.kind == Obsoletes :: (edge.source, edge.target)
+  }
+
+  /** The steps from each obsoleted entry to the entry that obsoletes it. */
+  ghost function ObsoletedBySteps(edges: seq<Edge>): set<(string, string)> {
+    set edge <- edges | edge.kind == Obsoletes :: (edge.target, edge.source)
+  }
+
   /** Every slug that some step ends at. */
-  ghost function Ends(steps: set<Step>): set<string> {
-    set step <- steps :: step.to
+  ghost function Ends(steps: set<(string, string)>): set<string> {
+    set step <- steps :: step.1
+  }
+
+  // --- Why the search for cycles ends ----------------------------------------------------------
+
+  /** The members of all stops of [trail]. */
+  ghost function OnTrail(trail: Trail): set<string> {
+    match trail
+    case TrailStart => {}
+    case TrailStop(members, _, _, before) => members + OnTrail(before)
+  }
+
+  /** The pending slugs of all stops of [trail]. */
+  ghost function Pending(trail: Trail): set<string> {
+    match trail
+    case TrailStart => {}
+    case TrailStop(_, _, pending, before) => (set slug <- pending) + Pending(before)
+  }
+
+  ghost function PendingCount(trail: Trail): nat {
+    match trail
+    case TrailStart => 0
+    case TrailStop(_, _, pending, before) => |pending| + PendingCount(before)
+  }
+
+  ghost function Length(trail: Trail): nat {
+    match trail
+    case TrailStart => 0
+    case TrailStop(_, _, _, before) => 1 + Length(before)
+  }
+
+  /** The slugs that the search can still add to the trail. */
+  ghost function Unvisited(edges: seq<Edge>, starts: seq<Entry>, trail: Trail,
+                           done: set<string>): set<string> {
+    Ends(ObsoletesSteps(edges)) + (set entry <- starts :: entry.slug) + Pending(trail) - done - OnTrail(trail)
   }
 
   // --- What makes a register well formed -------------------------------------------------------
@@ -581,7 +697,8 @@ module DecisionGraph {
    * [second] is the first entry whose legacy id was taken, and [first] is the entry that has it:
    * any entry with that slug, or else an earlier entry with that legacy id.
    */
-  ghost predicate FirstDuplicateReference(entries: seq<Entry>, reference: string, first: Entry, second: Entry) {
+  ghost predicate FirstDuplicateReference(entries: seq<Entry>, reference: string, first: Entry,
+                                          second: Entry) {
     exists j: nat ::
       && j < |entries| && entries[j] == second && second.legacyId == Some(reference)
       && FreshLegacyIds(entries, j)
@@ -730,7 +847,7 @@ module DecisionGraph {
     }
   }
 
-  /** [edge] is the first citation, in authored order, that is local and names no entry. */
+  /** [edge] is the first of [authored] that is local and names no entry. */
   ghost predicate IsFirstUnresolved(entries: seq<Entry>, authored: seq<AuthoredEdge>, edge: AuthoredEdge) {
     exists k: nat ::
       && k < |authored| && authored[k] == edge && NamesNothing(entries, edge.reference)
@@ -741,7 +858,8 @@ module DecisionGraph {
     reference.LocalReference? && forall e | e in entries :: !NamedBy(e, reference.text)
   }
 
-  lemma FirstUnresolvedSpec(entries: seq<Entry>, authored: seq<AuthoredEdge>, index: map<string, Entry>, mode: UnresolvedMode)
+  lemma FirstUnresolvedSpec(entries: seq<Entry>, authored: seq<AuthoredEdge>, index: map<string,
+                            Entry>, mode: UnresolvedMode)
     requires IsIndex(entries, index)
     ensures match FirstUnresolved(authored, index, mode)
             case Some(edge) => mode == FailOnUnresolved && IsFirstUnresolved(entries, authored, edge)
@@ -770,6 +888,247 @@ module DecisionGraph {
         case None =>
           assert authored == [head] + rest;
       }
+    }
+  }
+
+  // --- Order -----------------------------------------------------------------------------------
+
+  /**
+   * [result] shows exactly those elements of [source] that [keep] admits, in the order of [source]
+   * and each as often as it stands there: [at] gives their positions.
+   */
+  ghost predicate ListsAt<T(!new), R(!new)>(source: seq<T>, keep: T -> bool, shows: (T, R) -> bool,
+                                            result: seq<R>, at: seq<int>)
+  {
+    && |at| == |result|
+    && (forall i, j | 0 <= i < j < |at| :: at[i] < at[j])
+    && (forall k | 0 <= k < |at| :: 0 <= at[k] < |source| && keep(source[at[k]]) && shows(source[at[k]], result[k]))
+    && (forall i | 0 <= i < |source| && keep(source[i]) :: i in at)
+  }
+
+  /** [result] shows exactly those elements of [source] that [keep] admits, in the order of [source]. */
+  ghost predicate ListsInOrder<T(!new), R(!new)>(source: seq<T>, keep: T -> bool, shows: (T,
+                                 R) -> bool, result: seq<R>) {
+    exists at :: ListsAt(source, keep, shows, result, at)
+  }
+
+  lemma ListsNothing<T(!new), R(!new)>(keep: T -> bool, shows: (T, R) -> bool)
+    ensures ListsInOrder([], keep, shows, [])
+  {
+    assert ListsAt([], keep, shows, [], []);
+  }
+
+  /** One more element in front of the source, and in front of the result when [keep] admits it. */
+  lemma {:induction false} ListsOneMore<T(!new), R(!new)>(head: T, rest: seq<T>, keep: T -> bool,
+                                          shows: (T, R) -> bool, shown: seq<R>, others: seq<R>)
+    requires ListsInOrder(rest, keep, shows, others)
+    requires if keep(head) then |shown| == 1 && shows(head, shown[0]) else shown == []
+    ensures ListsInOrder([head] + rest, keep, shows, shown + others)
+  {
+    var at :| ListsAt(rest, keep, shows, others, at);
+    var first := if keep(head) then [0] else [];
+    var all := OneFurther(first, at);
+    MovedPositions(head, rest, keep, shows, shown, others, first, at, all);
+    MovedAreAll(head, rest, keep, first, at, all);
+    assert ListsAt([head] + rest, keep, shows, shown + others, all);
+  }
+
+  /** The positions [first], then each of [at] moved by one. */
+  lemma {:induction false} OneFurther(first: seq<int>, at: seq<int>) returns (all: seq<int>)
+    ensures |all| == |first| + |at|
+    ensures forall k | 0 <= k < |first| :: all[k] == first[k]
+    ensures forall k | |first| <= k < |all| :: all[k] == at[k - |first|] + 1
+  {
+    all := first + seq(|at|, k requires 0 <= k < |at| => at[k] + 1);
+  }
+
+  lemma {:induction false} MovedAreAll<T(!new)>(head: T, rest: seq<T>, keep: T -> bool,
+                                         first: seq<int>, at: seq<int>, all: seq<int>)
+    requires |all| == |first| + |at|
+    requires keep(head) ==> |first| == 1 && all[0] == 0
+    requires forall k | |first| <= k < |all| :: all[k] == at[k - |first|] + 1
+    requires forall i | 0 <= i < |rest| && keep(rest[i]) :: i in at
+    ensures var source := [head] + rest;
+            forall i | 0 <= i < |source| && keep(source[i]) :: i in all
+  {
+    var source := [head] + rest;
+    forall i | 0 <= i < |source| && keep(source[i]) ensures i in all {
+      if i > 0 {
+        assert source[i] == rest[i - 1];
+        var k :| 0 <= k < |at| && at[k] == i - 1;
+        assert all[|first| + k] == i;
+      }
+    }
+  }
+
+  /** The part of [ListsOneMore] about the positions one by one. */
+  lemma {:induction false} MovedPositions<T(!new), R(!new)>(head: T, rest: seq<T>, keep: T -> bool,
+                                            shows: (T, R) -> bool, shown: seq<R>,
+                                         others: seq<R>, first: seq<int>, at: seq<int>, all: seq<int>)
+    requires |at| == |others| && |all| == |first| + |at| && |shown| == |first|
+    requires forall i, j | 0 <= i < j < |at| :: at[i] < at[j]
+    requires forall k | 0 <= k < |at| :: 0 <= at[k] < |rest| && keep(rest[at[k]]) && shows(rest[at[k]], others[k])
+    requires if keep(head) then |shown| == 1 && shows(head, shown[0]) && first == [0] else shown == []
+    requires forall k | 0 <= k < |first| :: all[k] == first[k]
+    requires forall k | |first| <= k < |all| :: all[k] == at[k - |first|] + 1
+    ensures forall i, j | 0 <= i < j < |all| :: all[i] < all[j]
+    ensures var source := [head] + rest;
+            forall k | 0 <= k < |all| ::
+              0 <= all[k] < |source| && keep(source[all[k]]) && shows(source[all[k]], (shown + others)[k])
+  {
+  }
+
+  // A place in a register is an entry's position, a kind, and a position in its references of that
+  // kind.
+
+  ghost predicate IsPlace(entries: seq<Entry>, place: (nat, EdgeKind, nat)) {
+    place.0 < |entries| && place.2 < |ReferencesOf(entries[place.0], place.1)|
+  }
+
+  /** The reference that stands at [place]. */
+  ghost function CitedAt(entries: seq<Entry>, place: (nat, EdgeKind, nat)): Reference
+    requires IsPlace(entries, place)
+  {
+    ReferencesOf(entries[place.0], place.1)[place.2]
+  }
+
+  /** The authored order: entry by entry, obsoletes before updates, then as written. */
+  ghost predicate ComesBefore(a: (nat, EdgeKind, nat), b: (nat, EdgeKind, nat)) {
+    if a.0 != b.0 then a.0 < b.0
+    else if a.1 != b.1 then a.1 == Obsoletes
+    else a.2 < b.2
+  }
+
+  /** [places] are exactly the places whose reference [keep] admits, in authored order. */
+  ghost predicate ArePlaces(entries: seq<Entry>, keep: Reference -> bool, places: seq<(nat, EdgeKind, nat)>) {
+    && (forall i, j | 0 <= i < j < |places| :: ComesBefore(places[i], places[j]))
+    && (forall place | place in places :: IsPlace(entries, place) && keep(CitedAt(entries, place)))
+    && (forall place | IsPlace(entries, place) && keep(CitedAt(entries, place)) :: place in places)
+  }
+
+  lemma AuthoredFromInOrder(source: string, references: seq<Reference>, kind: EdgeKind)
+    ensures var authored := AuthoredFrom(source, references, kind);
+            && |authored| == |references|
+            && forall i | 0 <= i < |authored| :: authored[i] == AuthoredEdge(source, references[i], kind)
+  {
+    if |references| > 0 {
+      AuthoredFromInOrder(source, references[1..], kind);
+    }
+  }
+
+  /** The place that each of [AuthoredEdges] comes from. */
+  lemma AuthoredPlaces(entries: seq<Entry>) returns (at: seq<(nat, EdgeKind, nat)>)
+    ensures ArePlaces(entries, _ => true, at)
+    ensures |at| == |AuthoredEdges(entries)|
+    ensures forall k | 0 <= k < |at| ::
+              && IsPlace(entries, at[k])
+              && AuthoredEdges(entries)[k] == AuthoredEdge(entries[at[k].0].slug, CitedAt(entries, at[k]), at[k].1)
+  {
+    if |entries| == 0 {
+      at := [];
+    } else {
+      var entry := entries[0];
+      var rest := entries[1..];
+      AuthoredFromInOrder(entry.slug, entry.obsoletes, Obsoletes);
+      AuthoredFromInOrder(entry.slug, entry.updates, Updates);
+      var others := AuthoredPlaces(rest);
+      var first: seq<(nat, EdgeKind, nat)> := seq(|entry.obsoletes|, i requires 0 <= i => (0, Obsoletes, i));
+      var second: seq<(nat, EdgeKind, nat)> := seq(|entry.updates|, i requires 0 <= i => (0, Updates, i));
+      var moved: seq<(nat, EdgeKind, nat)> :=
+        seq(|others|, k requires 0 <= k < |others| => (others[k].0 + 1, others[k].1, others[k].2));
+      at := first + second + moved;
+      forall place: (nat, EdgeKind, nat) | IsPlace(entries, place) ensures place in at {
+        if place.0 == 0 {
+          if place.1 == Obsoletes {
+            assert first[place.2] == place;
+          } else {
+            assert second[place.2] == place;
+          }
+        } else {
+          var other: (nat, EdgeKind, nat) := (place.0 - 1, place.1, place.2);
+          assert IsPlace(rest, other);
+          assert other in others;
+          var k :| 0 <= k < |others| && others[k] == other;
+          assert moved[k] == place;
+        }
+      }
+      forall i, j | 0 <= i < j < |at| ensures ComesBefore(at[i], at[j]) {
+        var n := |first + second|;
+        if i >= n {
+          assert ComesBefore(others[i - n], others[j - n]);
+        }
+      }
+      forall k | 0 <= k < |at|
+        ensures IsPlace(entries, at[k])
+        ensures AuthoredEdges(entries)[k] == AuthoredEdge(entries[at[k].0].slug, CitedAt(entries, at[k]), at[k].1)
+      {
+        var n := |first + second|;
+        if k >= n {
+          assert at[k] == moved[k - n];
+          assert IsPlace(rest, others[k - n]);
+          assert AuthoredEdges(entries)[k] == AuthoredEdges(rest)[k - n];
+        }
+      }
+    }
+  }
+
+  /** What is listed in the order of [AuthoredEdges] is listed in the order of the places. */
+  lemma ListedPlaces<R(!new)>(entries: seq<Entry>, keep: Reference -> bool, shows: (AuthoredEdge,
+                       R) -> bool, result: seq<R>)
+    returns (at: seq<(nat, EdgeKind, nat)>)
+    requires ListsInOrder(AuthoredEdges(entries), (a: AuthoredEdge) => keep(a.reference), shows, result)
+    ensures ArePlaces(entries, keep, at)
+    ensures |at| == |result|
+    ensures forall k | 0 <= k < |at| ::
+              && IsPlace(entries, at[k])
+              && shows(AuthoredEdge(entries[at[k].0].slug, CitedAt(entries, at[k]), at[k].1), result[k])
+  {
+    var authored := AuthoredEdges(entries);
+    var places := AuthoredPlaces(entries);
+    var ks :| ListsAt(authored, (a: AuthoredEdge) => keep(a.reference), shows, result, ks);
+    at := seq(|ks|, i requires 0 <= i < |ks| => places[ks[i]]);
+    forall place | IsPlace(entries, place) && keep(CitedAt(entries, place)) ensures place in at {
+      assert place in places;
+      var k :| 0 <= k < |places| && places[k] == place;
+      assert keep(authored[k].reference);
+      assert k in ks;
+      var i :| 0 <= i < |ks| && ks[i] == k;
+      assert at[i] == place;
+    }
+  }
+
+  lemma ResolvedEdgesInOrder(authored: seq<AuthoredEdge>, index: map<string, Entry>,
+                             keep: AuthoredEdge -> bool,
+                             shows: (AuthoredEdge, Edge) -> bool)
+    requires forall a :: keep(a) <==> a.reference.LocalReference? && a.reference.text in index
+    requires forall a, edge :: shows(a, edge) <==>
+               edge.source == a.source && edge.kind == a.kind && LocalReference(edge.reference) == a.reference
+    ensures ListsInOrder(authored, keep, shows, ResolvedEdges(authored, index))
+  {
+    if |authored| == 0 {
+      ListsNothing(keep, shows);
+    } else {
+      ResolvedEdgesInOrder(authored[1..], index, keep, shows);
+      ListsOneMore(authored[0], authored[1..], keep, shows, ResolvedEdge(authored[0], index), ResolvedEdges(authored[1..], index));
+      assert authored == [authored[0]] + authored[1..];
+    }
+  }
+
+  lemma PendingEdgesInOrder(authored: seq<AuthoredEdge>, index: map<string, Entry>,
+                            keep: AuthoredEdge -> bool,
+                            shows: (AuthoredEdge, PendingEdge) -> bool)
+    requires forall a :: keep(a) <==> !(a.reference.LocalReference? && a.reference.text in index)
+    requires forall a, edge :: shows(a, edge) <==>
+               edge.source == a.source && edge.kind == a.kind && edge.reference == a.reference.text
+               && edge.reason == (if a.reference.LocalReference? then Unresolved else CrossRegister)
+    ensures ListsInOrder(authored, keep, shows, PendingEdges(authored, index))
+  {
+    if |authored| == 0 {
+      ListsNothing(keep, shows);
+    } else {
+      PendingEdgesInOrder(authored[1..], index, keep, shows);
+      ListsOneMore(authored[0], authored[1..], keep, shows, PendingFor(authored[0], index), PendingEdges(authored[1..], index));
+      assert authored == [authored[0]] + authored[1..];
     }
   }
 
@@ -867,12 +1226,20 @@ module DecisionGraph {
     }
   }
 
-  /** [error] cites the first unresolved local reference of a register without duplicates. */
+  /**
+   * [error] cites the first unresolved local reference of a register without duplicates: every
+   * local reference at an earlier place names an entry.
+   */
   ghost predicate IsReferenceMissing(entries: seq<Entry>, error: GraphError) {
     && error.UnresolvedReference?
     && WellNamed(entries)
-    && exists kind :: IsFirstUnresolved(entries, AuthoredEdges(entries),
-                                        AuthoredEdge(error.source, LocalReference(error.reference), kind))
+    && exists place: (nat, EdgeKind, nat) ::
+         && IsPlace(entries, place)
+         && entries[place.0].slug == error.source
+         && CitedAt(entries, place) == LocalReference(error.reference)
+         && NamesNothing(entries, CitedAt(entries, place))
+         && forall other: (nat, EdgeKind, nat) | IsPlace(entries, other) && ComesBefore(other, place) ::
+              !NamesNothing(entries, CitedAt(entries, other))
   }
 
   /**
@@ -894,7 +1261,20 @@ module DecisionGraph {
         var authored := AuthoredEdges(entries);
         FirstUnresolvedSpec(entries, authored, references.value, mode);
         var edge := FirstUnresolved(authored, references.value, mode).value;
-        assert edge == AuthoredEdge(edge.source, LocalReference(edge.reference.text), edge.kind);
+        var at := AuthoredPlaces(entries);
+        var k: nat :| k < |authored| && authored[k] == edge && NamesNothing(entries, edge.reference)
+                      && forall i: nat | i < k :: !NamesNothing(entries, authored[i].reference);
+        assert IsPlace(entries, at[k]) && CitedAt(entries, at[k]) == edge.reference;
+        forall other: (nat, EdgeKind, nat) | IsPlace(entries, other) && ComesBefore(other, at[k])
+          ensures !NamesNothing(entries, CitedAt(entries, other))
+        {
+          assert other in at;
+          var i: nat :| i < |at| && at[i] == other;
+          assert i < k by {
+            if k < i { assert ComesBefore(at[k], at[i]); }
+          }
+          assert authored[i].reference == CitedAt(entries, other);
+        }
       }
     }
   }
@@ -904,11 +1284,22 @@ module DecisionGraph {
     ensures BuildGraph(entries, mode).Ok? <==>
             && WellNamed(entries)
             && (mode == KeepUnresolved
-                || forall a | a in AuthoredEdges(entries) :: !NamesNothing(entries, a.reference))
+                || forall entry, kind, reference | entry in entries && reference in ReferencesOf(entry, kind) ::
+                     !NamesNothing(entries, reference))
   {
     IndexSpec(entries);
     if BuildGraph(entries, mode).Ok? {
+      AuthoredEdgesSpec(entries);
       FirstUnresolvedSpec(entries, AuthoredEdges(entries), BuildGraph(entries, mode).value.references, mode);
+      if mode == FailOnUnresolved {
+        forall entry, kind, reference | entry in entries && reference in ReferencesOf(entry, kind)
+          ensures !NamesNothing(entries, reference)
+        {
+          var a := AuthoredEdge(entry.slug, reference, kind);
+          assert IsAuthored(entries, a);
+          assert a in AuthoredEdges(entries);
+        }
+      }
     } else {
       BuildErrorIsFirst(entries, mode);
       var error := BuildGraph(entries, mode).error;
@@ -922,12 +1313,64 @@ module DecisionGraph {
                                               && error.first.legacyId == Some(error.reference));
         assert !FreshLegacyId(entries, j);
       } else {
-        var kind :| IsFirstUnresolved(entries, AuthoredEdges(entries),
-                                      AuthoredEdge(error.source, LocalReference(error.reference), kind));
-        var edge := AuthoredEdge(error.source, LocalReference(error.reference), kind);
-        assert edge in AuthoredEdges(entries) && NamesNothing(entries, edge.reference);
+        var place: (nat, EdgeKind, nat) :| IsPlace(entries, place) && NamesNothing(entries, CitedAt(entries, place));
+        assert entries[place.0] in entries && CitedAt(entries, place) in ReferencesOf(entries[place.0], place.1);
       }
     }
+  }
+
+  /** Whether [reference] is local and one of [entries] answers to it. */
+  ghost predicate NamesAnEntry(entries: seq<Entry>, reference: Reference) {
+    reference.LocalReference? && exists e :: e in entries && NamedBy(e, reference.text)
+  }
+
+  /**
+   * The edges are in authored order, one for each citation that names an entry: [at] gives the
+   * place of each.
+   */
+  lemma EdgesAreInAuthoredOrder(entries: seq<Entry>, mode: UnresolvedMode) returns (at: seq<(nat,
+                                EdgeKind, nat)>)
+    requires BuildGraph(entries, mode).Ok?
+    ensures ArePlaces(entries, reference => NamesAnEntry(entries, reference), at)
+    ensures var edges := BuildGraph(entries, mode).value.edges;
+            && |edges| == |at|
+            && forall k | 0 <= k < |at| ::
+                 && IsPlace(entries, at[k])
+                 && edges[k].source == entries[at[k].0].slug
+                 && edges[k].kind == at[k].1
+                 && LocalReference(edges[k].reference) == CitedAt(entries, at[k])
+  {
+    IndexSpec(entries);
+    var index := BuildGraph(entries, mode).value.references;
+    var keep := (reference: Reference) => NamesAnEntry(entries, reference);
+    var shows := (a: AuthoredEdge, edge: Edge) =>
+      edge.source == a.source && edge.kind == a.kind && LocalReference(edge.reference) == a.reference;
+    ResolvedEdgesInOrder(AuthoredEdges(entries), index, (a: AuthoredEdge) => keep(a.reference), shows);
+    at := ListedPlaces(entries, keep, shows, ResolvedEdges(AuthoredEdges(entries), index));
+  }
+
+  /** The pending edges are in authored order, one for each of the other citations. */
+  lemma PendingEdgesAreInAuthoredOrder(entries: seq<Entry>,
+                                       mode: UnresolvedMode) returns (at: seq<(nat, EdgeKind, nat)>)
+    requires BuildGraph(entries, mode).Ok?
+    ensures ArePlaces(entries, reference => !NamesAnEntry(entries, reference), at)
+    ensures var edges := BuildGraph(entries, mode).value.pendingEdges;
+            && |edges| == |at|
+            && forall k | 0 <= k < |at| ::
+                 && IsPlace(entries, at[k])
+                 && edges[k].source == entries[at[k].0].slug
+                 && edges[k].kind == at[k].1
+                 && edges[k].reference == CitedAt(entries, at[k]).text
+                 && edges[k].reason == (if CitedAt(entries, at[k]).LocalReference? then Unresolved else CrossRegister)
+  {
+    IndexSpec(entries);
+    var index := BuildGraph(entries, mode).value.references;
+    var keep := (reference: Reference) => !NamesAnEntry(entries, reference);
+    var shows := (a: AuthoredEdge, edge: PendingEdge) =>
+      edge.source == a.source && edge.kind == a.kind && edge.reference == a.reference.text
+      && edge.reason == (if a.reference.LocalReference? then Unresolved else CrossRegister);
+    PendingEdgesInOrder(AuthoredEdges(entries), index, (a: AuthoredEdge) => keep(a.reference), shows);
+    at := ListedPlaces(entries, keep, shows, PendingEdges(AuthoredEdges(entries), index));
   }
 
   /** In a valid graph a reference names at most one position, so a slug identifies an entry. */
@@ -969,7 +1412,7 @@ module DecisionGraph {
   {
   }
 
-  /** The filters return exactly the matching edges. Their order is the authored order by definition. */
+  /** The filters return exactly the matching edges. [OutgoingFromLists] and its siblings add the order. */
   lemma EdgeFiltersSpec(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>)
     ensures forall e :: e in EdgesFrom(edges, slug, kind) <==> e in edges && e.source == slug && Admits(kind, e.kind)
     ensures forall e :: e in EdgesTo(edges, slug, kind) <==> e in edges && e.target == slug && Admits(kind, e.kind)
@@ -1003,19 +1446,224 @@ module DecisionGraph {
     }
   }
 
+  /** Every query fails in the same way for a reference that names no entry. */
+  lemma UnknownReferenceFails(graph: Graph, reference: string, kind: Option<EdgeKind>)
+    requires Valid(graph)
+    requires forall e | e in graph.entries :: !NamedBy(e, reference)
+    ensures FindEntry(graph, reference) == None
+    ensures EntryOf(graph, reference) == Err(UnknownReference(reference))
+    ensures OutgoingFrom(graph, reference, kind) == Err(UnknownReference(reference))
+    ensures IncomingTo(graph, reference, kind) == Err(UnknownReference(reference))
+    ensures PendingFrom(graph, reference, kind) == Err(UnknownReference(reference))
+    ensures ObsoletedBy(graph, reference) == Err(UnknownReference(reference))
+    ensures UpdatedBy(graph, reference) == Err(UnknownReference(reference))
+    ensures ForceOf(graph, reference) == Err(UnknownReference(reference))
+    ensures IsBinding(graph, reference) == Err(UnknownReference(reference))
+  {
+  }
+
+  /** [EntryOf] agrees with [FindEntry] on a reference that names an entry. */
+  lemma EntryOfFindsNamed(graph: Graph, reference: string)
+    requires FindEntry(graph, reference).Some?
+    ensures EntryOf(graph, reference) == Ok(FindEntry(graph, reference).value)
+  {
+  }
+
+  /** One of the resolved obsoletes edges targets the entry [slug]. */
+  ghost predicate HasObsoletesEdge(graph: Graph, slug: string) {
+    exists edge :: edge in graph.edges && edge.kind == Obsoletes && edge.target == slug
+  }
+
+  /** Without an obsoletes edge to it, the declared status alone decides an entry's force. */
+  lemma ForceWithoutObsoletesEdge(graph: Graph, reference: string, entry: Entry)
+    requires FindEntry(graph, reference) == Some(entry) && !HasObsoletesEdge(graph, entry.slug)
+    ensures entry.status == StatusAccepted ==> ForceOf(graph, reference) == Ok(Binding)
+    ensures entry.status == StatusSuperseded ==> ForceOf(graph, reference) == Ok(Binding)
+    ensures entry.status == StatusDeprecated ==> ForceOf(graph, reference) == Ok(Vacated)
+    ensures entry.status == StatusRejected ==> ForceOf(graph, reference) == Ok(Rejected)
+    ensures entry.status.StatusUnsupported? ==>
+              ForceOf(graph, reference) == Err(UnsupportedStatus(entry.status.text))
+  {
+  }
+
+  /**
+   * An entry binds exactly when it was accepted, even if a cached status says that it was superseded
+   * since, and no entry obsoletes it.
+   */
+  lemma BindsIffAcceptedAndNotObsoleted(graph: Graph, reference: string, entry: Entry)
+    requires FindEntry(graph, reference) == Some(entry)
+    ensures IsBinding(graph, reference) == Ok(true)
+            <==> (entry.status == StatusAccepted || entry.status == StatusSuperseded)
+                 && !HasObsoletesEdge(graph, entry.slug)
+  {
+  }
+
+  /** [IsBinding] says whether the force is [Binding], and fails exactly when there is no force. */
+  lemma IsBindingFollowsForce(graph: Graph, reference: string)
+    ensures match ForceOf(graph, reference)
+            case Ok(force) => IsBinding(graph, reference) == Ok(force == Binding)
+            case Err(error) => IsBinding(graph, reference) == Err(error)
+  {
+  }
+
+  lemma EdgesFromInOrder(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>,
+                         keep: Edge -> bool, shows: (Edge, Edge) -> bool)
+    requires forall e :: keep(e) <==> e.source == slug && (kind == None || kind == Some(e.kind))
+    requires forall e, r :: shows(e, r) <==> r == e
+    ensures ListsInOrder(edges, keep, shows, EdgesFrom(edges, slug, kind))
+  {
+    if |edges| == 0 {
+      ListsNothing(keep, shows);
+    } else {
+      EdgesFromInOrder(edges[1..], slug, kind, keep, shows);
+      assert edges == [edges[0]] + edges[1..];
+      var shown := if keep(edges[0]) then [edges[0]] else [];
+      ListsOneMore(edges[0], edges[1..], keep, shows, shown, EdgesFrom(edges[1..], slug, kind));
+      assert EdgesFrom(edges, slug, kind) == shown + EdgesFrom(edges[1..], slug, kind);
+    }
+  }
+
+  lemma EdgesToInOrder(edges: seq<Edge>, slug: string, kind: Option<EdgeKind>, keep: Edge -> bool,
+                       shows: (Edge, Edge) -> bool)
+    requires forall e :: keep(e) <==> e.target == slug && (kind == None || kind == Some(e.kind))
+    requires forall e, r :: shows(e, r) <==> r == e
+    ensures ListsInOrder(edges, keep, shows, EdgesTo(edges, slug, kind))
+  {
+    if |edges| == 0 {
+      ListsNothing(keep, shows);
+    } else {
+      EdgesToInOrder(edges[1..], slug, kind, keep, shows);
+      assert edges == [edges[0]] + edges[1..];
+      var shown := if keep(edges[0]) then [edges[0]] else [];
+      ListsOneMore(edges[0], edges[1..], keep, shows, shown, EdgesTo(edges[1..], slug, kind));
+      assert EdgesTo(edges, slug, kind) == shown + EdgesTo(edges[1..], slug, kind);
+    }
+  }
+
+  lemma PendingEdgesFromInOrder(edges: seq<PendingEdge>, slug: string, kind: Option<EdgeKind>,
+                                keep: PendingEdge -> bool,
+                                shows: (PendingEdge, PendingEdge) -> bool)
+    requires forall e :: keep(e) <==> e.source == slug && (kind == None || kind == Some(e.kind))
+    requires forall e, r :: shows(e, r) <==> r == e
+    ensures ListsInOrder(edges, keep, shows, PendingEdgesFrom(edges, slug, kind))
+  {
+    if |edges| == 0 {
+      ListsNothing(keep, shows);
+    } else {
+      PendingEdgesFromInOrder(edges[1..], slug, kind, keep, shows);
+      assert edges == [edges[0]] + edges[1..];
+      var shown := if keep(edges[0]) then [edges[0]] else [];
+      ListsOneMore(edges[0], edges[1..], keep, shows, shown, PendingEdgesFrom(edges[1..], slug, kind));
+      assert PendingEdgesFrom(edges, slug, kind) == shown + PendingEdgesFrom(edges[1..], slug, kind);
+    }
+  }
+
+  lemma SourcesInOrder(edges: seq<Edge>)
+    ensures |Sources(edges)| == |edges|
+    ensures forall k | 0 <= k < |edges| :: Sources(edges)[k] == edges[k].source
+  {
+    if |edges| > 0 {
+      SourcesInOrder(edges[1..]);
+    }
+  }
+
+  /** [OutgoingFrom] lists the edges whose source is the entry, in the order of [Graph.edges]. */
+  lemma OutgoingFromLists(graph: Graph, reference: string, entry: Entry, kind: Option<EdgeKind>)
+    requires FindEntry(graph, reference) == Some(entry)
+    ensures OutgoingFrom(graph, reference, kind).Ok?
+    ensures ListsInOrder(graph.edges,
+                         (edge: Edge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
+                         (edge: Edge, listed: Edge) => listed == edge,
+                         OutgoingFrom(graph, reference, kind).value)
+  {
+    EdgesFromInOrder(graph.edges, entry.slug, kind,
+                     (edge: Edge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
+                     (edge: Edge, listed: Edge) => listed == edge);
+  }
+
+  /** [IncomingTo] lists the edges whose target is the entry, in the order of [Graph.edges]. */
+  lemma IncomingToLists(graph: Graph, reference: string, entry: Entry, kind: Option<EdgeKind>)
+    requires FindEntry(graph, reference) == Some(entry)
+    ensures IncomingTo(graph, reference, kind).Ok?
+    ensures ListsInOrder(graph.edges,
+                         (edge: Edge) => edge.target == entry.slug && (kind == None || kind == Some(edge.kind)),
+                         (edge: Edge, listed: Edge) => listed == edge,
+                         IncomingTo(graph, reference, kind).value)
+  {
+    EdgesToInOrder(graph.edges, entry.slug, kind,
+                   (edge: Edge) => edge.target == entry.slug && (kind == None || kind == Some(edge.kind)),
+                   (edge: Edge, listed: Edge) => listed == edge);
+  }
+
+  /** [PendingFrom] lists the pending edges whose source is the entry, in the order of [Graph.pendingEdges]. */
+  lemma PendingFromLists(graph: Graph, reference: string, entry: Entry, kind: Option<EdgeKind>)
+    requires FindEntry(graph, reference) == Some(entry)
+    ensures PendingFrom(graph, reference, kind).Ok?
+    ensures ListsInOrder(graph.pendingEdges,
+                         (edge: PendingEdge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
+                         (edge: PendingEdge, listed: PendingEdge) => listed == edge,
+                         PendingFrom(graph, reference, kind).value)
+  {
+    PendingEdgesFromInOrder(graph.pendingEdges, entry.slug, kind,
+                            (edge: PendingEdge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
+                            (edge: PendingEdge, listed: PendingEdge) => listed == edge);
+  }
+
+  lemma IncomingSourcesInOrder(edges: seq<Edge>, slug: string, kind: EdgeKind, keep: Edge -> bool,
+                               shows: (Edge, string) -> bool)
+    requires forall e :: keep(e) <==> e.kind == kind && e.target == slug
+    requires forall e, r :: shows(e, r) <==> r == e.source
+    ensures ListsInOrder(edges, keep, shows, Sources(EdgesTo(edges, slug, Some(kind))))
+  {
+    var same := (edge: Edge, listed: Edge) => listed == edge;
+    var incoming := EdgesTo(edges, slug, Some(kind));
+    EdgesToInOrder(edges, slug, Some(kind), keep, same);
+    SourcesInOrder(incoming);
+    var at :| ListsAt(edges, keep, same, incoming, at);
+    assert ListsAt(edges, keep, shows, Sources(incoming), at);
+  }
+
+  /** [ObsoletedBy] lists the source of each obsoletes edge to the entry, in the order of [Graph.edges]. */
+  lemma ObsoletedByLists(graph: Graph, reference: string, entry: Entry)
+    requires FindEntry(graph, reference) == Some(entry)
+    ensures ObsoletedBy(graph, reference).Ok?
+    ensures ListsInOrder(graph.edges,
+                         (edge: Edge) => edge.kind == Obsoletes && edge.target == entry.slug,
+                         (edge: Edge, slug: string) => slug == edge.source,
+                         ObsoletedBy(graph, reference).value)
+  {
+    IncomingSourcesInOrder(graph.edges, entry.slug, Obsoletes,
+                           (edge: Edge) => edge.kind == Obsoletes && edge.target == entry.slug,
+                           (edge: Edge, slug: string) => slug == edge.source);
+  }
+
+  /** [UpdatedBy] lists the source of each updates edge to the entry, in the order of [Graph.edges]. */
+  lemma UpdatedByLists(graph: Graph, reference: string, entry: Entry)
+    requires FindEntry(graph, reference) == Some(entry)
+    ensures UpdatedBy(graph, reference).Ok?
+    ensures ListsInOrder(graph.edges,
+                         (edge: Edge) => edge.kind == Updates && edge.target == entry.slug,
+                         (edge: Edge, slug: string) => slug == edge.source,
+                         UpdatedBy(graph, reference).value)
+  {
+    IncomingSourcesInOrder(graph.edges, entry.slug, Updates,
+                           (edge: Edge) => edge.kind == Updates && edge.target == entry.slug,
+                           (edge: Edge, slug: string) => slug == edge.source);
+  }
+
   // --- Walks -----------------------------------------------------------------------------------
 
   /** [walk] visits its slugs by one or more of [steps]. */
-  ghost predicate IsWalk(steps: set<Step>, walk: seq<string>) {
-    |walk| >= 2 && forall i | 0 <= i < |walk| - 1 :: Step(walk[i], walk[i + 1]) in steps
+  ghost predicate IsWalk(steps: set<(string, string)>, walk: seq<string>) {
+    |walk| >= 2 && forall i | 0 <= i < |walk| - 1 :: (walk[i], walk[i + 1]) in steps
   }
 
-  ghost predicate WalkBetween(steps: set<Step>, walk: seq<string>, from: string, to: string) {
+  ghost predicate WalkBetween(steps: set<(string, string)>, walk: seq<string>, from: string, to: string) {
     IsWalk(steps, walk) && walk[0] == from && walk[|walk| - 1] == to
   }
 
   /** One or more of [steps] lead from [from] to [to]. */
-  ghost predicate Reaches(steps: set<Step>, from: string, to: string) {
+  ghost predicate Reaches(steps: set<(string, string)>, from: string, to: string) {
     exists walk :: WalkBetween(steps, walk, from, to)
   }
 
@@ -1024,21 +1672,21 @@ module DecisionGraph {
     Reaches(ObsoletesSteps(graph.edges), slug, slug)
   }
 
-  lemma StepReaches(steps: set<Step>, a: string, b: string)
-    requires Step(a, b) in steps
+  lemma StepReaches(steps: set<(string, string)>, a: string, b: string)
+    requires (a, b) in steps
     ensures Reaches(steps, a, b)
   {
     assert WalkBetween(steps, [a, b], a, b);
   }
 
-  lemma ReachesTransitive(steps: set<Step>, a: string, b: string, c: string)
+  lemma ReachesTransitive(steps: set<(string, string)>, a: string, b: string, c: string)
     requires Reaches(steps, a, b) && Reaches(steps, b, c)
     ensures Reaches(steps, a, c)
   {
     var p :| WalkBetween(steps, p, a, b);
     var q :| WalkBetween(steps, q, b, c);
     var walk := p + q[1..];
-    forall i | 0 <= i < |walk| - 1 ensures Step(walk[i], walk[i + 1]) in steps {
+    forall i | 0 <= i < |walk| - 1 ensures (walk[i], walk[i + 1]) in steps {
       if i < |p| - 1 {
         assert walk[i] == p[i] && walk[i + 1] == p[i + 1];
       } else {
@@ -1063,37 +1711,57 @@ module DecisionGraph {
   }
 
   lemma StepsAreReversed(edges: seq<Edge>)
-    ensures forall x, y :: Step(x, y) in ObsoletesSteps(edges) <==> Step(y, x) in ObsoletedBySteps(edges)
+    ensures forall x, y :: (x, y) in ObsoletesSteps(edges) <==> (y, x) in ObsoletedBySteps(edges)
   {
-    forall x, y ensures Step(x, y) in ObsoletesSteps(edges) <==> Step(y, x) in ObsoletedBySteps(edges) {
-      if Step(x, y) in ObsoletesSteps(edges) {
-        var edge :| edge in edges && edge.kind == Obsoletes && Step(x, y) == Step(edge.source, edge.target);
-        assert Step(y, x) == Step(edge.target, edge.source);
+    forall x, y ensures (x, y) in ObsoletesSteps(edges) <==> (y, x) in ObsoletedBySteps(edges) {
+      if (x, y) in ObsoletesSteps(edges) {
+        var edge :| edge in edges && edge.kind == Obsoletes && (x, y) == (edge.source, edge.target);
+        assert (y, x) == (edge.target, edge.source);
       }
-      if Step(y, x) in ObsoletedBySteps(edges) {
-        var edge :| edge in edges && edge.kind == Obsoletes && Step(y, x) == Step(edge.target, edge.source);
-        assert Step(x, y) == Step(edge.source, edge.target);
+      if (y, x) in ObsoletedBySteps(edges) {
+        var edge :| edge in edges && edge.kind == Obsoletes && (y, x) == (edge.target, edge.source);
+        assert (x, y) == (edge.source, edge.target);
       }
     }
   }
 
-  lemma ReverseWalk(steps: set<Step>, reversed: set<Step>, a: string, b: string)
-    requires forall x, y :: Step(x, y) in steps ==> Step(y, x) in reversed
+  lemma ReverseWalk(steps: set<(string, string)>, reversed: set<(string, string)>, a: string, b: string)
+    requires forall x, y :: (x, y) in steps ==> (y, x) in reversed
     requires Reaches(steps, a, b)
     ensures Reaches(reversed, b, a)
   {
     var walk :| WalkBetween(steps, walk, a, b);
     var n := |walk|;
     var back := seq(n, i requires 0 <= i < n => walk[n - 1 - i]);
-    forall i | 0 <= i < |back| - 1 ensures Step(back[i], back[i + 1]) in reversed {
+    forall i | 0 <= i < |back| - 1 ensures (back[i], back[i + 1]) in reversed {
       var k := n - 2 - i;
-      assert Step(walk[k], walk[k + 1]) in steps;
+      assert (walk[k], walk[k + 1]) in steps;
       assert back[i] == walk[k + 1] && back[i + 1] == walk[k];
     }
     assert WalkBetween(reversed, back, b, a);
   }
 
-  lemma ClosureIsSound(steps: set<Step>, origin: string, frontier: set<string>, seen: set<string>)
+  /** Every slug that one or more of [steps] lead to from [slug]. */
+  ghost function ReachableFrom(steps: set<(string, string)>, slug: string): set<string> {
+    Closure(steps, Next(steps, {slug}), {})
+  }
+
+  /** Every slug that one of [steps] leads to from a member of [slugs]. */
+  ghost function Next(steps: set<(string, string)>, slugs: set<string>): set<string>
+    ensures Next(steps, slugs) <= Ends(steps)
+  {
+    set step <- steps | step.0 in slugs :: step.1
+  }
+
+  /** [seen], [frontier], and everything that [steps] lead to from [frontier], one level at a time. */
+  ghost function Closure(steps: set<(string, string)>, frontier: set<string>, seen: set<string>): set<string>
+    decreases Ends(steps) + frontier - seen
+  {
+    if frontier <= seen then seen
+    else Closure(steps, Next(steps, frontier - seen), seen + frontier)
+  }
+
+  lemma ClosureIsSound(steps: set<(string, string)>, origin: string, frontier: set<string>, seen: set<string>)
     requires forall s | s in frontier + seen :: Reaches(steps, origin, s)
     ensures forall s | s in Closure(steps, frontier, seen) :: Reaches(steps, origin, s)
     decreases Ends(steps) + frontier - seen
@@ -1101,16 +1769,16 @@ module DecisionGraph {
     if !(frontier <= seen) {
       var next := Next(steps, frontier - seen);
       forall s | s in next ensures Reaches(steps, origin, s) {
-        var step :| step in steps && step.from in frontier - seen && step.to == s;
-        assert step == Step(step.from, s);
-        StepReaches(steps, step.from, s);
-        ReachesTransitive(steps, origin, step.from, s);
+        var step :| step in steps && step.0 in frontier - seen && step.1 == s;
+        assert step == (step.0, s);
+        StepReaches(steps, step.0, s);
+        ReachesTransitive(steps, origin, step.0, s);
       }
       ClosureIsSound(steps, origin, next, seen + frontier);
     }
   }
 
-  lemma ClosureIsClosed(steps: set<Step>, frontier: set<string>, seen: set<string>)
+  lemma ClosureIsClosed(steps: set<(string, string)>, frontier: set<string>, seen: set<string>)
     requires Next(steps, seen) <= seen + frontier
     ensures seen + frontier <= Closure(steps, frontier, seen)
     ensures Next(steps, Closure(steps, frontier, seen)) <= Closure(steps, frontier, seen)
@@ -1119,8 +1787,8 @@ module DecisionGraph {
     if !(frontier <= seen) {
       var next := Next(steps, frontier - seen);
       forall s | s in Next(steps, seen + frontier) ensures s in seen + frontier + next {
-        var step :| step in steps && step.from in seen + frontier && step.to == s;
-        if step.from in seen {
+        var step :| step in steps && step.0 in seen + frontier && step.1 == s;
+        if step.0 in seen {
           assert s in Next(steps, seen);
         }
       }
@@ -1129,14 +1797,14 @@ module DecisionGraph {
   }
 
   /** [ReachableFrom] computes [Reaches]. */
-  lemma ReachableIffReaches(steps: set<Step>, a: string, b: string)
+  lemma ReachableIffReaches(steps: set<(string, string)>, a: string, b: string)
     ensures b in ReachableFrom(steps, a) <==> Reaches(steps, a, b)
   {
     var first := Next(steps, {a});
     var all := ReachableFrom(steps, a);
     forall s | s in first ensures Reaches(steps, a, s) {
-      var step :| step in steps && step.from in {a} && step.to == s;
-      assert step == Step(a, s);
+      var step :| step in steps && step.0 in {a} && step.1 == s;
+      assert step == (a, s);
       StepReaches(steps, a, s);
     }
     ClosureIsSound(steps, a, first, {});
@@ -1144,22 +1812,456 @@ module DecisionGraph {
     if Reaches(steps, a, b) {
       var walk :| WalkBetween(steps, walk, a, b);
       var i := 1;
-      assert Step(walk[0], walk[1]) in steps;
+      assert (walk[0], walk[1]) in steps;
       while i < |walk| - 1
         invariant 1 <= i < |walk|
         invariant walk[i] in all
       {
-        assert Step(walk[i], walk[i + 1]) in steps;
+        assert (walk[i], walk[i + 1]) in steps;
         assert walk[i + 1] in Next(steps, all);
         i := i + 1;
       }
     }
   }
 
+  // --- The search for cycles -------------------------------------------------------------------
+
+  /** Whether [a] is [b] or [steps] lead from [a] to [b]. */
+  ghost predicate Leads(steps: set<(string, string)>, a: string, b: string) {
+    a == b || Reaches(steps, a, b)
+  }
+
+  lemma LeadsOn(steps: set<(string, string)>, a: string, b: string, c: string)
+    requires Leads(steps, a, b) && Leads(steps, b, c)
+    ensures Leads(steps, a, c)
+    ensures Reaches(steps, a, b) || Reaches(steps, b, c) ==> Reaches(steps, a, c)
+  {
+    if Reaches(steps, a, b) && Reaches(steps, b, c) {
+      ReachesTransitive(steps, a, b, c);
+    }
+  }
+
+  /** No step leaves [slugs]. */
+  ghost predicate IsClosed(steps: set<(string, string)>, slugs: set<string>) {
+    forall a, b | a in slugs && (a, b) in steps :: b in slugs
+  }
+
+  lemma ClosedHoldsReachable(steps: set<(string, string)>, slugs: set<string>, a: string, b: string)
+    requires IsClosed(steps, slugs) && a in slugs && Reaches(steps, a, b)
+    ensures b in slugs
+  {
+    var walk :| WalkBetween(steps, walk, a, b);
+    var i := 0;
+    while i < |walk| - 1
+      invariant 0 <= i < |walk| && walk[i] in slugs
+    {
+      assert (walk[i], walk[i + 1]) in steps;
+      i := i + 1;
+    }
+  }
+
+  /** [cycle] is exactly the slugs that lead to each of its members and back. */
+  ghost predicate IsCycle(steps: set<(string, string)>, cycle: set<string>) {
+    && cycle != {}
+    && forall a, b | a in cycle :: b in cycle <==> Reaches(steps, a, b) && Reaches(steps, b, a)
+  }
+
+  /** What the search knows about the slugs it is done with. */
+  ghost predicate IsSearched(steps: set<(string, string)>, done: set<string>, found: seq<set<string>>) {
+    && IsClosed(steps, done)
+    && (forall cycle | cycle in found :: IsCycle(steps, cycle))
+    && (forall s | s in done && Reaches(steps, s, s) :: exists cycle :: cycle in found && s in cycle)
+  }
+
+  /** What the search knows about a stop: [later] holds the members of the stops after it. */
+  ghost predicate IsStop(steps: set<(string, string)>, done: set<string>, later: set<string>,
+                         members: set<string>, cyclic: bool, pending: seq<string>)
+  {
+    && members != {} && members !! done
+    && (forall a, b | a in members && b in members :: Leads(steps, a, b))
+    && (cyclic ==> forall a | a in members :: Reaches(steps, a, a))
+    && (forall p | p in pending :: exists a :: a in members && (a, p) in steps)
+    && (forall a, b | a in members && (a, b) in steps ::
+          b in pending || b in done || b in later || (cyclic && b in members))
+  }
+
+  /** Each member of the last stop of [trail] leads to each of [slugs]. */
+  ghost predicate IsBefore(steps: set<(string, string)>, trail: Trail, slugs: set<string>) {
+    trail.TrailStop? ==> forall a, b | a in trail.members && b in slugs :: Leads(steps, a, b)
+  }
+
+  ghost predicate IsTrail(steps: set<(string, string)>, done: set<string>, later: set<string>, trail: Trail)
+    decreases trail
+  {
+    match trail
+    case TrailStart => true
+    case TrailStop(members, cyclic, pending, before) =>
+      && IsStop(steps, done, later, members, cyclic, pending)
+      && members !! OnTrail(before)
+      && IsBefore(steps, before, members)
+      && IsTrail(steps, done, later + members, before)
+  }
+
+  /** The search may move slugs from the end of the trail to the ones it is done with. */
+  lemma TrailStays(steps: set<(string, string)>, done: set<string>, later: set<string>,
+                   done': set<string>, later': set<string>, trail: Trail)
+    requires IsTrail(steps, done, later, trail)
+    requires done + later <= done' + later' && done' !! OnTrail(trail)
+    ensures IsTrail(steps, done', later', trail)
+    decreases trail
+  {
+    if trail.TrailStop? {
+      TrailStays(steps, done, later + trail.members, done', later' + trail.members, trail.before);
+    }
+  }
+
+  lemma TrailIsNotDone(steps: set<(string, string)>, done: set<string>, later: set<string>, trail: Trail)
+    requires IsTrail(steps, done, later, trail)
+    ensures done !! OnTrail(trail)
+    decreases trail
+  {
+    if trail.TrailStop? {
+      TrailIsNotDone(steps, done, later + trail.members, trail.before);
+    }
+  }
+
+  /** Coming back to a stop of the trail joins it and all later ones into one stop that is a cycle. */
+  lemma ClosedAtSpec(steps: set<(string, string)>, done: set<string>, trail: Trail, slug: string)
+    requires trail.TrailStop? && slug in OnTrail(trail)
+    requires var TrailStop(members, _, pending, before) := trail;
+             && members != {} && members !! done && members !! OnTrail(before)
+             && (forall a | a in members :: Reaches(steps, a, slug))
+             && (slug in members ==> forall b | b in members :: Leads(steps, slug, b))
+             && (forall p | p in pending :: exists a :: a in members && (a, p) in steps)
+             && (forall a, b | a in members && (a, b) in steps ::
+                   b == slug || b in pending || b in done || b in members)
+             && IsBefore(steps, before, members)
+             && IsTrail(steps, done, members, before)
+    ensures IsTrail(steps, done, {}, ClosedAt(trail, slug))
+    decreases Length(trail)
+  {
+    var TrailStop(members, _, pending, before) := trail;
+    if slug in members {
+      forall a, b | a in members && b in members ensures Reaches(steps, a, b) {
+        LeadsOn(steps, a, slug, b);
+      }
+      assert {} + members == members;
+    } else {
+      var TrailStop(others, cyclic, more, start) := before;
+      var joined := Joined(members, pending, before);
+      var all := others + members;
+      assert joined == TrailStop(all, cyclic, pending + more, start);
+      forall a | a in all ensures Reaches(steps, a, slug) {
+        if a in others {
+          var b :| b in members;
+          LeadsOn(steps, a, b, slug);
+        }
+      }
+      forall p | p in pending + more ensures exists a :: a in all && (a, p) in steps {
+        if p in pending {
+          var a :| a in members && (a, p) in steps;
+          assert a in all;
+        } else {
+          var a :| a in others && (a, p) in steps;
+          assert a in all;
+        }
+      }
+      if start.TrailStop? {
+        forall a, b | a in start.members && b in all ensures Leads(steps, a, b) {
+          if b in members {
+            var m :| m in others;
+            LeadsOn(steps, a, m, b);
+          }
+        }
+      }
+      assert members + others == all;
+      ClosedAtSpec(steps, done, joined, slug);
+    }
+  }
+
+  /** A stop with nothing pending has all entries of its cycle, or its one entry is on none. */
+  lemma StopIsDone(steps: set<(string, string)>, done: set<string>, found: seq<set<string>>,
+                   members: set<string>, cyclic: bool)
+    requires IsSearched(steps, done, found)
+    requires IsStop(steps, done, {}, members, cyclic, [])
+    ensures IsSearched(steps, done + members, if cyclic then found + [members] else found)
+  {
+    var all := done + members;
+    var found' := if cyclic then found + [members] else found;
+    assert IsClosed(steps, all);
+    forall a, b | a in members && Reaches(steps, a, b) && Reaches(steps, b, a) ensures b in members {
+      ClosedHoldsReachable(steps, all, a, b);
+      if b in done {
+        ClosedHoldsReachable(steps, done, b, a);
+      }
+    }
+    if cyclic {
+      forall a, b | a in members ensures b in members <==> Reaches(steps, a, b) && Reaches(steps, b, a) {
+        assert Leads(steps, a, b) || b !in members;
+      }
+      assert IsCycle(steps, members);
+      assert members in found';
+    } else {
+      forall s | s in members ensures !Reaches(steps, s, s) {
+        if Reaches(steps, s, s) {
+          var walk :| WalkBetween(steps, walk, s, s);
+          assert (walk[0], walk[1]) in steps;
+          assert walk[1] in done;
+          if |walk| > 2 {
+            assert WalkBetween(steps, walk[1..], walk[1], s);
+            ClosedHoldsReachable(steps, done, walk[1], s);
+          }
+        }
+      }
+    }
+    forall s | s in all && Reaches(steps, s, s) ensures exists cycle :: cycle in found' && s in cycle {
+      if s in done {
+        var cycle :| cycle in found && s in cycle;
+        assert cycle in found';
+      } else {
+        assert members in found';
+      }
+    }
+  }
+
+  /** [slug] is a member of one of [cycles]. */
+  ghost predicate IsInOne(cycles: seq<set<string>>, slug: string) {
+    exists cycle :: cycle in cycles && slug in cycle
+  }
+
+  /** The search finds whole cycles only, and every one that it can reach. */
+  lemma CyclesFromSpec(edges: seq<Edge>, starts: seq<Entry>, trail: Trail, done: set<string>,
+                       found: seq<set<string>>)
+    requires IsSearched(ObsoletesSteps(edges), done, found)
+    requires IsTrail(ObsoletesSteps(edges), done, {}, trail)
+    ensures var steps := ObsoletesSteps(edges);
+            var cycles := CyclesFrom(edges, starts, trail, done, found);
+            && (forall cycle | cycle in cycles :: IsCycle(steps, cycle))
+            && (forall s | (s in done || s in OnTrail(trail) || HasSlug(starts, s)) && Reaches(steps, s, s) ::
+                  IsInOne(cycles, s))
+    decreases Unvisited(edges, starts, trail, done), PendingCount(trail), |starts| + Length(trail)
+  {
+    var steps := ObsoletesSteps(edges);
+    match trail
+    case TrailStart =>
+      if |starts| > 0 {
+        var slug := starts[0].slug;
+        forall s | HasSlug(starts, s) ensures s == slug || HasSlug(starts[1..], s) {
+          var e :| e in starts && e.slug == s;
+          assert e == starts[0] || e in starts[1..];
+        }
+        if slug in done {
+          CyclesFromSpec(edges, starts[1..], TrailStart, done, found);
+        } else {
+          CyclesFromSpec(edges, starts[1..], StopAt(edges, slug, TrailStart), done, found);
+        }
+      }
+    case TrailStop(members, cyclic, pending, before) =>
+      assert IsStop(steps, done, {}, members, cyclic, pending);
+      TrailIsNotDone(steps, done, {} + members, before);
+      if |pending| == 0 {
+        assert pending == [];
+        StopIsDone(steps, done, found, members, cyclic);
+        TrailStays(steps, done, {} + members, done + members, {}, before);
+        CyclesFromSpec(edges, starts, before, done + members, if cyclic then found + [members] else found);
+      } else {
+        var slug := pending[0];
+        var rest := TrailStop(members, cyclic, pending[1..], before);
+        assert pending == [slug] + pending[1..];
+        assert slug in pending;
+        forall p | p in pending[1..] ensures exists a :: a in members && (a, p) in steps {
+          assert p in pending;
+        }
+        var from :| from in members && (from, slug) in steps;
+        StepReaches(steps, from, slug);
+        forall a | a in members ensures Reaches(steps, a, slug) {
+          LeadsOn(steps, a, from, slug);
+        }
+        if slug in done {
+          CyclesFromSpec(edges, starts, rest, done, found);
+        } else if IsOnTrail(rest, slug) {
+          assert {} + members == members;
+          ClosedAtSpec(steps, done, rest, slug);
+          CyclesFromSpec(edges, starts, ClosedAt(rest, slug), done, found);
+        } else {
+          TrailStays(steps, done, {} + members, done, {slug} + members, before);
+          assert {} + {slug} + members == {slug} + members;
+          CyclesFromSpec(edges, starts, StopAt(edges, slug, rest), done, found);
+        }
+      }
+  }
+
+  // --- The order of the reports ----------------------------------------------------------------
+
+  /** An entry [a] stands before an entry [b] in the register. */
+  ghost predicate StandsBefore(entries: seq<Entry>, a: string, b: string) {
+    exists i, j :: 0 <= i < j < |entries| && entries[i].slug == a && entries[j].slug == b
+  }
+
+  ghost predicate InRegisterOrder(entries: seq<Entry>, slugs: seq<string>) {
+    forall i, j | 0 <= i < j < |slugs| :: StandsBefore(entries, slugs[i], slugs[j])
+  }
+
+  lemma SlugsInSpec(entries: seq<Entry>, slugs: set<string>)
+    ensures forall s :: s in SlugsIn(entries, slugs) <==> HasSlug(entries, s) && s in slugs
+    ensures InRegisterOrder(entries, SlugsIn(entries, slugs))
+  {
+    if |entries| > 0 {
+      var rest := entries[1..];
+      SlugsInSpec(rest, slugs);
+      assert entries == [entries[0]] + rest;
+      forall s ensures HasSlug(entries, s) <==> s == entries[0].slug || HasSlug(rest, s) {
+        assert entries[0] in entries;
+        if HasSlug(rest, s) {
+          var e :| e in rest && e.slug == s;
+          assert e in entries;
+        }
+      }
+      var result := SlugsIn(entries, slugs);
+      var others := SlugsIn(rest, slugs);
+      forall a, b | StandsBefore(rest, a, b) ensures StandsBefore(entries, a, b) {
+        var i, j :| 0 <= i < j < |rest| && rest[i].slug == a && rest[j].slug == b;
+        assert entries[i + 1].slug == a && entries[j + 1].slug == b;
+      }
+      forall i, j | 0 <= i < j < |result| ensures StandsBefore(entries, result[i], result[j]) {
+        if entries[0].slug in slugs {
+          assert result == [entries[0].slug] + others;
+          if i == 0 {
+            assert others[j - 1] in others;
+            var e :| e in rest && e.slug == result[j];
+            var k :| 0 <= k < |rest| && rest[k] == e;
+            assert entries[0].slug == result[0] && entries[k + 1].slug == result[j];
+          } else {
+            assert StandsBefore(rest, others[i - 1], others[j - 1]);
+          }
+        }
+      }
+    }
+  }
+
+  lemma SlugsInStartsAt(entries: seq<Entry>, slugs: set<string>, n: nat)
+    requires n < |entries| && entries[n].slug in slugs
+    requires forall i | 0 <= i < n :: entries[i].slug !in slugs
+    ensures |SlugsIn(entries, slugs)| > 0 && SlugsIn(entries, slugs)[0] == entries[n].slug
+  {
+    if n > 0 {
+      SlugsInStartsAt(entries[1..], slugs, n - 1);
+    }
+  }
+
+  lemma CycleWithSpec(cycles: seq<set<string>>, slug: string)
+    ensures IsInOne(cycles, slug) <==> slug in CycleWith(cycles, slug)
+    ensures slug in CycleWith(cycles, slug) ==> CycleWith(cycles, slug) in cycles
+  {
+    if |cycles| > 0 {
+      CycleWithSpec(cycles[1..], slug);
+      assert cycles == [cycles[0]] + cycles[1..];
+    }
+  }
+
+  /** [report] lists one of [cycles], and nothing of it was reported before. */
+  ghost predicate IsReportOf(entries: seq<Entry>, cycles: seq<set<string>>, reported: set<string>,
+                             report: ObsoletesCycle) {
+    exists cycle :: cycle in cycles && cycle !! reported && report.members == SlugsIn(entries, cycle)
+  }
+
+  ghost predicate StandsFrom(entries: seq<Entry>, n: nat, slug: string) {
+    exists i :: n <= i < |entries| && entries[i].slug == slug
+  }
+
+  /** Each report comes once, and the reports are in the order of their first members. */
+  ghost predicate AreInOrder(entries: seq<Entry>, reports: seq<ObsoletesCycle>) {
+    && (forall report | report in reports :: |report.members| > 0)
+    && (forall i, j | 0 <= i < j < |reports| :: StandsBefore(entries, reports[i].members[0], reports[j].members[0]))
+    && (forall i, j, m | 0 <= i < j < |reports| && m in reports[i].members :: m !in reports[j].members)
+  }
+
+  lemma CyclesInOrderSpec(entries: seq<Entry>, n: nat, steps: set<(string, string)>,
+                          cycles: seq<set<string>>, reported: set<string>)
+    requires n <= |entries|
+    requires forall cycle | cycle in cycles :: IsCycle(steps, cycle)
+    requires forall cycle | cycle in cycles :: cycle <= reported || cycle !! reported
+    requires forall i | 0 <= i < n && IsInOne(cycles, entries[i].slug) :: entries[i].slug in reported
+    ensures var reports := CyclesInOrder(entries[n..], entries, cycles, reported);
+            && (forall report | report in reports :: IsReportOf(entries, cycles, reported, report))
+            && (forall i | n <= i < |entries| && IsInOne(cycles, entries[i].slug) && entries[i].slug !in reported ::
+                  exists report :: report in reports && entries[i].slug in report.members)
+            && AreInOrder(entries, reports)
+            && (forall report | report in reports :: StandsFrom(entries, n, report.members[0]))
+    decreases |entries| - n
+  {
+    if n < |entries| {
+      var slug := entries[n].slug;
+      var cycle := CycleWith(cycles, slug);
+      assert entries[n..][0] == entries[n] && entries[n..][1..] == entries[n + 1..];
+      CycleWithSpec(cycles, slug);
+      if slug in reported || slug !in cycle {
+        CyclesInOrderSpec(entries, n + 1, steps, cycles, reported);
+      } else {
+        var reported' := reported + cycle;
+        forall other | other in cycles ensures other <= reported' || other !! reported' {
+          if m :| m in other && m in cycle {
+            forall x ensures x in other <==> x in cycle {
+              CyclesMeet(steps, other, cycle, m, x);
+            }
+          }
+        }
+        forall i | 0 <= i < n ensures entries[i].slug !in cycle {
+          if entries[i].slug in cycle {
+            assert IsInOne(cycles, entries[i].slug);
+          }
+        }
+        CyclesInOrderSpec(entries, n + 1, steps, cycles, reported');
+        SlugsInStartsAt(entries, cycle, n);
+        SlugsInSpec(entries, cycle);
+        var head := ObsoletesCycle(SlugsIn(entries, cycle));
+        var others := CyclesInOrder(entries[n + 1..], entries, cycles, reported');
+        var reports := CyclesInOrder(entries[n..], entries, cycles, reported);
+        assert reports == [head] + others;
+        assert IsReportOf(entries, cycles, reported, head);
+        forall report | report in others
+          ensures IsReportOf(entries, cycles, reported, report)
+          ensures StandsBefore(entries, slug, report.members[0]) && StandsFrom(entries, n, report.members[0])
+          ensures forall m | m in head.members :: m !in report.members
+        {
+          var other :| other in cycles && other !! reported' && report.members == SlugsIn(entries, other);
+          SlugsInSpec(entries, other);
+          var i :| n + 1 <= i < |entries| && entries[i].slug == report.members[0];
+        }
+        forall i | n <= i < |entries| && IsInOne(cycles, entries[i].slug) && entries[i].slug !in reported
+          ensures exists report :: report in reports && entries[i].slug in report.members
+        {
+          if entries[i].slug in cycle {
+            assert HasSlug(entries, entries[i].slug);
+            assert head in reports;
+          } else {
+            var report :| report in others && entries[i].slug in report.members;
+            assert report in reports;
+          }
+        }
+        forall i, j | 0 <= i < j < |reports|
+          ensures StandsBefore(entries, reports[i].members[0], reports[j].members[0])
+          ensures forall m | m in reports[i].members :: m !in reports[j].members
+        {
+          assert reports[j] == others[j - 1];
+          if i > 0 { assert reports[i] == others[i - 1]; }
+        }
+      }
+    }
+  }
+
+  /** Two cycles that share the member [m] have the same members. */
+  lemma CyclesMeet(steps: set<(string, string)>, a: set<string>, b: set<string>, m: string, x: string)
+    requires IsCycle(steps, a) && IsCycle(steps, b) && m in a && m in b
+    ensures x in a <==> x in b
+  {
+  }
+
   // --- Theorems about cycles -------------------------------------------------------------------
 
+  /** One of the reported cycles has the member [slug]. */
   ghost predicate IsReported(graph: Graph, slug: string) {
-    exists cycle :: cycle in ObsoletesCycles(graph) && cycle.entry == slug
+    exists cycle :: cycle in ObsoletesCycles(graph) && slug in cycle.members
   }
 
   ghost predicate HasSlug(entries: seq<Entry>, slug: string) {
@@ -1173,74 +2275,33 @@ module DecisionGraph {
     && Reaches(ObsoletesSteps(graph.edges), member, slug)
   }
 
-  lemma SlugsInSpec(entries: seq<Entry>, slugs: set<string>)
-    ensures forall s :: s in SlugsIn(entries, slugs) <==> HasSlug(entries, s) && s in slugs
+  lemma ObsoletesCyclesSpec(graph: Graph)
+    ensures var reports := ObsoletesCycles(graph);
+            && (forall slug :: IsReported(graph, slug) <==> HasSlug(graph.entries, slug) && OnObsoletesCycle(graph, slug))
+            && (forall report, slug, m | report in reports && slug in report.members ::
+                  m in report.members <==> SharesCycle(graph, slug, m))
+            && (forall report | report in reports :: InRegisterOrder(graph.entries, report.members))
+            && AreInOrder(graph.entries, reports)
   {
-    if |entries| > 0 {
-      SlugsInSpec(entries[1..], slugs);
-      assert entries == [entries[0]] + entries[1..];
-      forall s ensures s in SlugsIn(entries, slugs) <==> HasSlug(entries, s) && s in slugs {
-        assert HasSlug(entries, s) <==> s == entries[0].slug || HasSlug(entries[1..], s) by {
-          assert entries[0] in entries;
-          if HasSlug(entries[1..], s) {
-            var e :| e in entries[1..] && e.slug == s;
-            assert e in entries;
-          }
-        }
-      }
+    var entries := graph.entries;
+    var steps := ObsoletesSteps(graph.edges);
+    var cycles := CyclesFrom(graph.edges, entries, TrailStart, {}, []);
+    var reports := ObsoletesCycles(graph);
+    CyclesFromSpec(graph.edges, entries, TrailStart, {}, []);
+    assert entries[0..] == entries;
+    CyclesInOrderSpec(entries, 0, steps, cycles, {});
+    forall report | report in reports
+      ensures InRegisterOrder(entries, report.members)
+      ensures forall slug, m | slug in report.members :: m in report.members <==> SharesCycle(graph, slug, m)
+      ensures forall slug | slug in report.members :: HasSlug(entries, slug) && OnObsoletesCycle(graph, slug)
+    {
+      var cycle :| cycle in cycles && cycle !! {} && report.members == SlugsIn(entries, cycle);
+      SlugsInSpec(entries, cycle);
     }
-  }
-
-  lemma CyclesThroughSpec(candidates: seq<Entry>, graph: Graph)
-    ensures var cycles := CyclesThrough(candidates, graph.entries, ObsoletesSteps(graph.edges), ObsoletedBySteps(graph.edges));
-            && (forall s :: (exists cycle :: cycle in cycles && cycle.entry == s)
-                            <==> HasSlug(candidates, s) && OnObsoletesCycle(graph, s))
-            && (forall cycle, m | cycle in cycles ::
-                  m in cycle.members <==> SharesCycle(graph, cycle.entry, m))
-  {
-    var forward := ObsoletesSteps(graph.edges);
-    var backward := ObsoletedBySteps(graph.edges);
-    if |candidates| > 0 {
-      var rest := candidates[1..];
-      CyclesThroughSpec(rest, graph);
-      assert candidates == [candidates[0]] + rest;
-      var slug := candidates[0].slug;
-      var cycles := CyclesThrough(candidates, graph.entries, forward, backward);
-      var others := CyclesThrough(rest, graph.entries, forward, backward);
-      ReachableIffReaches(forward, slug, slug);
-      var shared := ReachableFrom(forward, slug) * ReachableFrom(backward, slug);
-      var head := ObsoletesCycle(slug, SlugsIn(graph.entries, shared));
-      assert cycles == if OnObsoletesCycle(graph, slug) then [head] + others else others;
-      forall s ensures HasSlug(candidates, s) <==> s == slug || HasSlug(rest, s) {
-        assert candidates[0] in candidates;
-        if HasSlug(rest, s) {
-          var e :| e in rest && e.slug == s;
-          assert e in candidates;
-        }
-      }
-      forall s ensures (exists cycle :: cycle in cycles && cycle.entry == s)
-                       <==> HasSlug(candidates, s) && OnObsoletesCycle(graph, s) {
-        if OnObsoletesCycle(graph, slug) {
-          assert head in cycles && head.entry == slug;
-        }
-        if HasSlug(rest, s) && OnObsoletesCycle(graph, s) {
-          var cycle :| cycle in others && cycle.entry == s;
-          assert cycle in cycles;
-        }
-      }
-      SlugsInSpec(graph.entries, shared);
-      forall m ensures m in head.members <==> SharesCycle(graph, slug, m) {
-        ReachableIffReaches(forward, slug, m);
-        ReachableIffReaches(backward, slug, m);
-        ReachesReversed(graph.edges, m, slug);
-      }
-      forall cycle, m | cycle in cycles
-        ensures m in cycle.members <==> SharesCycle(graph, cycle.entry, m)
-      {
-        if cycle !in others {
-          assert cycle == head;
-        }
-      }
+    forall slug | HasSlug(entries, slug) && OnObsoletesCycle(graph, slug) ensures IsReported(graph, slug) {
+      var e :| e in entries && e.slug == slug;
+      var i :| 0 <= i < |entries| && entries[i] == e;
+      assert IsInOne(cycles, entries[i].slug);
     }
   }
 
@@ -1248,20 +2309,30 @@ module DecisionGraph {
   lemma ReportedIffOnCycle(graph: Graph, slug: string)
     ensures IsReported(graph, slug) <==> HasSlug(graph.entries, slug) && OnObsoletesCycle(graph, slug)
   {
-    CyclesThroughSpec(graph.entries, graph);
+    ObsoletesCyclesSpec(graph);
   }
 
-  /** Each report names exactly the entries that lie on a common cycle with the reported one. */
-  lemma ReportNamesTheCycle(graph: Graph, cycle: ObsoletesCycle, member: string)
-    requires cycle in ObsoletesCycles(graph)
-    ensures member in cycle.members <==> SharesCycle(graph, cycle.entry, member)
-    ensures cycle.entry in cycle.members
+  /** Each reported cycle has exactly the entries that lie on a common cycle with any one of its members. */
+  lemma CycleNamesItsMembers(graph: Graph, cycle: ObsoletesCycle, slug: string, member: string)
+    requires cycle in ObsoletesCycles(graph) && slug in cycle.members
+    ensures member in cycle.members <==> SharesCycle(graph, slug, member)
   {
-    CyclesThroughSpec(graph.entries, graph);
-    assert IsReported(graph, cycle.entry);
-    ReportedIffOnCycle(graph, cycle.entry);
-    assert OnObsoletesCycle(graph, cycle.entry);
-    assert SharesCycle(graph, cycle.entry, cycle.entry);
+    ObsoletesCyclesSpec(graph);
+  }
+
+  /**
+   * The members of a cycle are in register order, the cycles are in the register order of their
+   * first members, no cycle is empty, and no entry is in two.
+   */
+  lemma CyclesAreInRegisterOrder(graph: Graph)
+    ensures var cycles := ObsoletesCycles(graph);
+            && (forall cycle | cycle in cycles ::
+                  |cycle.members| > 0 && InRegisterOrder(graph.entries, cycle.members))
+            && (forall i, j | 0 <= i < j < |cycles| ::
+                  StandsBefore(graph.entries, cycles[i].members[0], cycles[j].members[0]))
+            && (forall i, j, m | 0 <= i < j < |cycles| && m in cycles[i].members :: m !in cycles[j].members)
+  {
+    ObsoletesCyclesSpec(graph);
   }
 
   /** In a valid graph everything on a cycle is an entry, so nothing on a cycle goes unreported. */
@@ -1270,19 +2341,19 @@ module DecisionGraph {
     ensures IsReported(graph, slug)
   {
     var walk :| WalkBetween(ObsoletesSteps(graph.edges), walk, slug, slug);
-    assert Step(walk[0], walk[1]) in ObsoletesSteps(graph.edges);
-    var edge :| edge in graph.edges && edge.kind == Obsoletes && Step(walk[0], walk[1]) == Step(edge.source, edge.target);
+    assert (walk[0], walk[1]) in ObsoletesSteps(graph.edges);
+    var edge :| edge in graph.edges && edge.kind == Obsoletes && (walk[0], walk[1]) == (edge.source, edge.target);
     assert IsAuthoredEdge(graph.entries, edge);
     assert HasSlug(graph.entries, slug);
     ReportedIffOnCycle(graph, slug);
   }
 
-  /** Two entries that obsolete each other are both reported, and each report names both. */
+  /** Two entries that obsolete each other are both reported, and in the same cycle. */
   lemma MutualObsoletesAreReported(graph: Graph, a: string, b: string, cycle: ObsoletesCycle)
     requires Valid(graph)
-    requires Step(a, b) in ObsoletesSteps(graph.edges) && Step(b, a) in ObsoletesSteps(graph.edges)
+    requires (a, b) in ObsoletesSteps(graph.edges) && (b, a) in ObsoletesSteps(graph.edges)
     ensures IsReported(graph, a) && IsReported(graph, b)
-    ensures cycle in ObsoletesCycles(graph) && cycle.entry in {a, b} ==> a in cycle.members && b in cycle.members
+    ensures cycle in ObsoletesCycles(graph) ==> (a in cycle.members <==> b in cycle.members)
   {
     var steps := ObsoletesSteps(graph.edges);
     StepReaches(steps, a, b);
@@ -1293,15 +2364,15 @@ module DecisionGraph {
     CycleIsReported(graph, b);
     ReportedIffOnCycle(graph, a);
     ReportedIffOnCycle(graph, b);
-    if cycle in ObsoletesCycles(graph) && cycle.entry in {a, b} {
-      ReportNamesTheCycle(graph, cycle, a);
-      ReportNamesTheCycle(graph, cycle, b);
+    if cycle in ObsoletesCycles(graph) {
+      if a in cycle.members { CycleNamesItsMembers(graph, cycle, a, b); }
+      if b in cycle.members { CycleNamesItsMembers(graph, cycle, b, a); }
     }
   }
 
   /** An entry that obsoletes itself is reported. */
   lemma SelfObsoletesIsReported(graph: Graph, a: string)
-    requires Valid(graph) && Step(a, a) in ObsoletesSteps(graph.edges)
+    requires Valid(graph) && (a, a) in ObsoletesSteps(graph.edges)
     ensures IsReported(graph, a)
   {
     StepReaches(ObsoletesSteps(graph.edges), a, a);
@@ -1311,9 +2382,9 @@ module DecisionGraph {
   /** Three entries that obsolete each other in a ring are all reported. */
   lemma RingOfThreeIsReported(graph: Graph, a: string, b: string, c: string)
     requires Valid(graph)
-    requires Step(a, b) in ObsoletesSteps(graph.edges)
-    requires Step(b, c) in ObsoletesSteps(graph.edges)
-    requires Step(c, a) in ObsoletesSteps(graph.edges)
+    requires (a, b) in ObsoletesSteps(graph.edges)
+    requires (b, c) in ObsoletesSteps(graph.edges)
+    requires (c, a) in ObsoletesSteps(graph.edges)
     ensures IsReported(graph, a) && IsReported(graph, b) && IsReported(graph, c)
   {
     var steps := ObsoletesSteps(graph.edges);
@@ -1337,11 +2408,13 @@ module DecisionGraph {
   {
     if ObsoletesCycles(graph) != [] {
       var cycle := ObsoletesCycles(graph)[0];
-      assert IsReported(graph, cycle.entry);
-      ReportedIffOnCycle(graph, cycle.entry);
+      ObsoletesCyclesSpec(graph);
+      var slug := cycle.members[0];
+      assert IsReported(graph, slug);
+      ReportedIffOnCycle(graph, slug);
       var steps := ObsoletesSteps(graph.edges);
-      var walk :| WalkBetween(steps, walk, cycle.entry, cycle.entry);
-      assert Step(walk[0], walk[1]) in steps;
+      var walk :| WalkBetween(steps, walk, slug, slug);
+      assert (walk[0], walk[1]) in steps;
     }
   }
 
@@ -1355,23 +2428,23 @@ module DecisionGraph {
   /** An entry is superseded exactly when an obsoleted-by step leaves it. */
   lemma SupersededIffStep(graph: Graph, slug: string)
     requires Valid(graph) && HasSlug(graph.entries, slug)
-    ensures IsSuperseded(graph, slug) <==> exists next :: Step(slug, next) in ObsoletedBySteps(graph.edges)
+    ensures IsSuperseded(graph, slug) <==> exists next :: (slug, next) in ObsoletedBySteps(graph.edges)
   {
     var entry :| entry in graph.entries && entry.slug == slug;
     assert NamedBy(entry, slug);
     assert FindEntry(graph, slug) == Some(entry);
     if IsSuperseded(graph, slug) {
       var edge :| edge in graph.edges && edge.kind == Obsoletes && edge.target == slug;
-      assert Step(slug, edge.source) in ObsoletedBySteps(graph.edges);
+      assert (slug, edge.source) in ObsoletedBySteps(graph.edges);
     }
   }
 
   /** An obsoleted-by step ends at an entry. */
   lemma StepEndsAtEntry(graph: Graph, from: string, to: string)
-    requires Valid(graph) && Step(from, to) in ObsoletedBySteps(graph.edges)
+    requires Valid(graph) && (from, to) in ObsoletedBySteps(graph.edges)
     ensures HasSlug(graph.entries, from) && HasSlug(graph.entries, to)
   {
-    var edge :| edge in graph.edges && edge.kind == Obsoletes && Step(from, to) == Step(edge.target, edge.source);
+    var edge :| edge in graph.edges && edge.kind == Obsoletes && (from, to) == (edge.target, edge.source);
     assert IsAuthoredEdge(graph.entries, edge);
   }
 
@@ -1383,7 +2456,7 @@ module DecisionGraph {
     var steps := ObsoletedBySteps(graph.edges);
     ReachesReversed(graph.edges, slug, slug);
     var walk :| WalkBetween(steps, walk, slug, slug);
-    assert Step(slug, walk[1]) in steps;
+    assert (slug, walk[1]) in steps;
     StepEndsAtEntry(graph, slug, walk[1]);
     SupersededIffStep(graph, slug);
   }
@@ -1402,7 +2475,7 @@ module DecisionGraph {
   {
     var steps := ObsoletedBySteps(graph.edges);
     SupersededIffStep(graph, slug);
-    var next :| Step(slug, next) in steps;
+    var next :| (slug, next) in steps;
     StepReaches(steps, slug, next);
     StepEndsAtEntry(graph, slug, next);
     ReachesReversed(graph.edges, next, next);

@@ -30,6 +30,14 @@ void main() {
     expect(redo(history), history);
   });
 
+  test('a saved history can be put together again from its parts', () {
+    // The package exports ValueSeq, so this needs no other import.
+    final restored = History(ValueSeq(['draft 1']), 'draft 2', .empty());
+
+    expect(restored, record(start('draft 1'), 'draft 2'));
+    expect(undo(restored).present, 'draft 1');
+  });
+
   test('two histories with the same contents are equal', () {
     expect(record(start('a'), 'b'), record(start('a'), 'b'));
     expect(record(start('a'), 'b').hashCode, record(start('a'), 'b').hashCode);

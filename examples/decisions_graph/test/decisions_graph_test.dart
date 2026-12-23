@@ -32,11 +32,10 @@ T valueOf<T>(Result<T> result) => switch (result) {
   Err(:final error) => throw StateError('$error'),
 };
 
-/// The reported entries, each with the members of its cycle.
-Map<String, List<String>> cyclesOf(Graph graph) => {
-  for (final cycle in obsoletesCycles(graph))
-    cycle.entry: cycle.members.toList(),
-};
+/// The members of each reported cycle.
+List<List<String>> cyclesOf(Graph graph) => [
+  for (final cycle in obsoletesCycles(graph)) cycle.members.toList(),
+];
 
 Matcher failsWith(GraphError error) => isA<Err<Object?>>().having(
   (failure) => failure.error,
@@ -157,34 +156,34 @@ void main() {
   });
 
   group('the cycle check', () {
-    test('reports both of two entries that obsolete each other', () {
+    test('reports two entries that obsolete each other as one cycle', () {
       final graph = graphOf([
         entry('a', obsoletes: ['b']),
         entry('b', obsoletes: ['a']),
       ]);
-      expect(cyclesOf(graph), {
-        'a': ['a', 'b'],
-        'b': ['a', 'b'],
-      });
+      expect(cyclesOf(graph), [
+        ['a', 'b'],
+      ]);
     });
 
-    test('reports each entry of a cycle of three', () {
+    test('lists the members of a cycle in register order', () {
       final graph = graphOf([
-        entry('a', obsoletes: ['b']),
-        entry('b', obsoletes: ['c']),
-        entry('c', obsoletes: ['a']),
+        entry('a', obsoletes: ['c']),
+        entry('b', obsoletes: ['a']),
+        entry('c', obsoletes: ['b']),
       ]);
-      const all = ['a', 'b', 'c'];
-      expect(cyclesOf(graph), {'a': all, 'b': all, 'c': all});
+      expect(cyclesOf(graph), [
+        ['a', 'b', 'c'],
+      ]);
     });
 
     test('reports an entry that obsoletes itself', () {
       final graph = graphOf([
         entry('a', obsoletes: ['a']),
       ]);
-      expect(cyclesOf(graph), {
-        'a': ['a'],
-      });
+      expect(cyclesOf(graph), [
+        ['a'],
+      ]);
     });
 
     test('reports a cycle authored through a legacy id', () {
@@ -192,7 +191,9 @@ void main() {
         entry('a', legacyId: 'D-1', obsoletes: ['b']),
         entry('b', obsoletes: ['D-1']),
       ]);
-      expect(cyclesOf(graph).keys, ['a', 'b']);
+      expect(cyclesOf(graph), [
+        ['a', 'b'],
+      ]);
     });
 
     test('leaves out an entry that a cycle supersedes from outside', () {
@@ -201,7 +202,9 @@ void main() {
         entry('b', obsoletes: ['a']),
         entry('outside'),
       ]);
-      expect(cyclesOf(graph).keys, ['a', 'b']);
+      expect(cyclesOf(graph), [
+        ['a', 'b'],
+      ]);
       expect(forceOf(graph, 'outside'), const Ok<Force>(Force.superseded));
     });
 
@@ -212,12 +215,21 @@ void main() {
         entry('c', obsoletes: ['d']),
         entry('d', obsoletes: ['c']),
       ]);
-      expect(cyclesOf(graph), {
-        'a': ['a', 'b'],
-        'b': ['a', 'b'],
-        'c': ['c', 'd'],
-        'd': ['c', 'd'],
-      });
+      expect(cyclesOf(graph), [
+        ['a', 'b'],
+        ['c', 'd'],
+      ]);
+    });
+
+    test('reports two rings that share an entry as one cycle', () {
+      final graph = graphOf([
+        entry('a', obsoletes: ['b']),
+        entry('b', obsoletes: ['a', 'c']),
+        entry('c', obsoletes: ['b']),
+      ]);
+      expect(obsoletesCycles(graph).toList(), [
+        ObsoletesCycle(ValueSeq(['a', 'b', 'c'])),
+      ]);
     });
 
     test('accepts a chain that ends at an entry in force', () {

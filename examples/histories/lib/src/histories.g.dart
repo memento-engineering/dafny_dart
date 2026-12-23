@@ -11,17 +11,15 @@ library;
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
 /// What came before, the current value, and what was undone.
 /// [past] is oldest first. [future] has the next value to redo first.
-final class History<T> {
-  const History(this.past, this.present, this.future);
-
-  final ValueSeq<T> past;
-
-  final T present;
-
-  final ValueSeq<T> future;
-
+final class const History<T>(
+  final ValueSeq<T> past,
+  final T present,
+  final ValueSeq<T> future,
+) {
   @override
   bool operator ==(Object other) =>
       other is History<Object?> &&
@@ -37,15 +35,11 @@ final class History<T> {
 }
 
 /// A history that holds only [value].
-History<T> start<T>(T value) =>
-    History<T>(ValueSeq<T>.empty(), value, ValueSeq<T>.empty());
+History<T> start<T>(T value) => History<T>(.empty(), value, .empty());
 
 /// Makes [value] current. Anything undone before this can no longer be redone.
-History<T> record<T>(History<T> history, T value) => History<T>(
-  history.past + ValueSeq<T>([history.present]),
-  value,
-  ValueSeq<T>.empty(),
-);
+History<T> record<T>(History<T> history, T value) =>
+    History<T>(history.past + ValueSeq<T>([history.present]), value, .empty());
 
 /// Whether there is a change to undo.
 bool canUndo<T>(History<T> history) => history.past.isNotEmpty;
