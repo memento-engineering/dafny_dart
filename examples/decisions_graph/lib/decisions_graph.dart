@@ -12,48 +12,4 @@ import 'src/decision_graph.g.dart';
 
 export 'package:dafny_values/dafny_values.dart'
     show ValueMap, ValueSeq, ValueSet;
-
-// The functions that the proof is built from are left out: they are total, but no caller needs them.
-export 'src/decision_graph.g.dart'
-    show
-        CrossRegisterReference,
-        DuplicateReference,
-        DuplicateSlug,
-        Edge,
-        EdgeKind,
-        Entry,
-        Err,
-        Force,
-        Graph,
-        GraphError,
-        LocalReference,
-        None,
-        ObsoletesCycle,
-        Ok,
-        Option,
-        PendingEdge,
-        PendingReason,
-        Reference,
-        Result,
-        Some,
-        Status,
-        StatusAccepted,
-        StatusDeprecated,
-        StatusRejected,
-        StatusSuperseded,
-        StatusUnsupported,
-        UnknownReference,
-        UnresolvedMode,
-        UnresolvedReference,
-        UnsupportedStatus,
-        buildGraph,
-        entryOf,
-        findEntry,
-        forceOf,
-        incomingTo,
-        isBinding,
-        obsoletedBy,
-        obsoletesCycles,
-        outgoingFrom,
-        pendingFrom,
-        updatedBy;
+export 'src/decision_graph.g.dart';

@@ -4,4 +4,5 @@
 /// undo and redo reverse each other and lose nothing.
 library;
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
 export 'src/histories.g.dart';

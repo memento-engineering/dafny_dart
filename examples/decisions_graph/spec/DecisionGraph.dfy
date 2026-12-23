@@ -2,15 +2,27 @@
  * The citation graph of one decision register.
  *
  * Entries cite each other by slug or by legacy id. This module resolves the citations, derives
- * which entries are still in force, and finds the entries that obsolete themselves through a cycle.
+ * which entries are still in force, and finds the entries that obsolete themselves through a
+ * cycle.
  *
  * Reading files and parsing text happen outside: a status and every reference arrive here already
  * classified. Failures are values ([Result]), never exceptions.
- *
- * The file has two parts. Everything before "Specification" is compiled. Everything after it is
- * ghost: definitions and theorems that the verifier checks and the compiler erases.
  */
 module DecisionGraph {
+
+  // This file has two parts. Everything before "Specification" is compiled. Everything after it is
+  // ghost: definitions and theorems that the verifier checks and the compiler erases.
+
+  // The public API of the generated Dart. Every other declaration is private there.
+  export
+    reveals Option, Result, GraphError
+    reveals Status, Reference, Entry
+    reveals EdgeKind, Edge, PendingReason, PendingEdge
+    reveals UnresolvedMode, Graph, Force, ObsoletesCycle
+    provides BuildGraph
+    provides FindEntry, EntryOf, OutgoingFrom, IncomingTo, PendingFrom, ObsoletedBy, UpdatedBy
+    provides ForceOf, IsBinding
+    provides ObsoletesCycles
 
   // ---------------------------------------------------------------------------------------------
   // Data
@@ -44,10 +56,10 @@ module DecisionGraph {
 
   /** The status an entry declares, already parsed. */
   datatype Status =
-    | /** `accepted` */ StatusAccepted
-    | /** `deprecated` */ StatusDeprecated
-    | /** `rejected` */ StatusRejected
-    | /** `superseded by ...`: a cached value that does not remove force by itself. */
+    | /** Declared as `accepted`. */ StatusAccepted
+    | /** Declared as `deprecated`. */ StatusDeprecated
+    | /** Declared as `rejected`. */ StatusRejected
+    | /** Declared as `superseded by ...`: a cached value that does not remove force by itself. */
       StatusSuperseded
     | /** Any other text, kept as written in [text]. */
       StatusUnsupported(text: string)
@@ -63,7 +75,10 @@ module DecisionGraph {
   datatype Entry = Entry(
     /** The entry's identity, unique within its register. */
     slug: string,
-    /** The file the entry came from. It is carried for error messages and never compared. */
+    /**
+     * The file the entry came from. It identifies the entry in error messages, and no query reads
+     * it.
+     */
     file: string,
     /** An identifier kept from an older register, which also names the entry. */
     legacyId: Option<string>,
@@ -169,9 +184,10 @@ module DecisionGraph {
   /**
    * Resolves the citations of [entries].
    *
-   * Duplicate slugs are checked first, then legacy ids that name a second entry, then unresolved
-   * local references, which fail only under [FailOnUnresolved]. Each check reports the first
-   * offence in register order. An entry's obsoletes references come before its updates references.
+   * Duplicate slugs are checked first, then legacy ids that already name an entry, then unresolved
+   * local references, which fail only under [FailOnUnresolved]. Each check reports
+   * the first offence in register order. An entry's obsoletes references come before its updates
+   * references.
    */
   function BuildGraph(entries: seq<Entry>, mode: UnresolvedMode): Result<Graph> {
     match IndexSlugs(entries, map[])
