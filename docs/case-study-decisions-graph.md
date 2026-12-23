@@ -74,7 +74,7 @@ The spec also pins:
 - **Queries.** What each query lists, and in which order, and the error for a name that no entry
   has.
 
-The finished spec verifies as `163 verified, 0 errors`, with 80 lemmas.
+The finished spec verifies as `165 verified, 0 errors`, with 81 lemmas.
 
 ## What is proved and what is trusted
 
@@ -100,7 +100,7 @@ or failure and the error, every edge and its order, every query for every entry,
 |---|---|---|
 | Random graphs of 0 to 30 entries | 20,000 graphs | All agree |
 | Random graphs of 200 to 300 entries | 10 graphs | All agree |
-| Real registers | 11 registers, 709 entries | All agree |
+| Real registers | 11 registers, 713 entries | All agree |
 
 None of the real registers has a cycle, so agreement about cycles rests on the random graphs.
 This is testing, not proof: it says the two agree on these inputs.
@@ -137,59 +137,61 @@ The first spec verified without errors and still accepted a version that reports
 as binding. "Verified" only means the code meets the rules that were written.
 
 Read the rates with care. The code changed between the two columns, so they count different
-mutants. Some rejections come from a termination or index check, or from a proof step that no
+mutants. The second column was measured before the function that words error messages was added;
+no rule pins its wording, only a test and the comparison with the hand-written code. Some rejections come from a termination or index check, or from a proof step that no
 longer fits, not from a rule becoming false, so the rate overstates what the rules pin. The three
 survivors each swap the two sides of a `+` where, by reading the code, the order does not reach
 any answer.
 
 ## Where it was worse
 
-The first generated version had two serious faults. Its cycle check took **39 seconds** on a ring
-of 1,000 entries, where the hand-written one took 70 ms. And `buildGraph` **overflowed the
-stack** at a little over 5,000 entries, which the hand-written code handled.
+The first generated version had three faults that no proof would have shown:
 
-The fixes were a new cycle search, proved again, and a translator that turns tail-recursive
-functions into loops. No function in the generated graph now calls itself.
+- Its cycle check took **39 seconds** on a ring of 1,000 entries, where the hand-written one took
+  70 ms.
+- `buildGraph` **overflowed the stack** at a little over 5,000 entries, which the hand-written
+  code handled.
+- Every loop that built a list **copied the list at each step**, so one entry with 100,000
+  citations took minutes to build and to query.
 
-Cycle check now:
+The fixes were a new cycle search, proved again; a translator that turns tail-recursive functions
+into loops, so that no function in the generated graph calls itself; and sequences in the runtime
+package that share storage instead of copying.
 
-| Shape | Entries | Dart VM | Compiled to JavaScript (node) |
-|---|---|---|---|
-| One ring | 200 | 10 ms | 5 ms |
-| One ring | 1,000 | 39 ms | 49 ms |
-| One ring | 5,000 | 0.9 s | 1.0 s |
-| One ring | 20,000 | 64 s | 22 s |
-| Chain, each obsoletes the one before | 5,000 | 0.25 s | 0.76 s |
-| Chain, each obsoletes the next | 5,000 | 0.33 s | 0.88 s |
-| Chain, each obsoletes the next | 20,000 | 26 s | 19 s |
-| Separate pairs that obsolete each other | 20,000 | 14 s | 25 s |
+Now, compiled ahead of time:
 
-`buildGraph` no longer overflows, measured up to 100,000 entries, but its time grows much faster
-than the register does:
+| | 1,000 entries | 10,000 entries |
+|---|---|---|
+| `buildGraph`, no citations | 2 ms | 0.5 s |
+| `buildGraph`, each entry obsoletes the one before | 3 ms | 0.5 s |
+| `buildGraph`, one entry with that many citations | under 1 ms | 1 ms |
+| Cycle check, chain | 10 ms | 0.9 s |
+| Cycle check, one ring | 26 ms | 2.6 s |
 
-| Register | 1,000 entries | 10,000 entries | 100,000 entries |
-|---|---|---|---|
-| No citations, VM | 7 ms | 0.4 s | 4 min |
-| No citations, node | 40 ms | 3.6 s | 12 min |
-| Chain of obsoletes, VM | 21 ms | 0.9 s | 6 min |
-| Chain of obsoletes, node | 60 ms | 5.4 s | 16 min |
+Two costs remain, and both grow with the square of the register's size:
 
-An entry with very many incoming citations is slow to query too: at 100,000 of them, one lookup
-of who obsoletes or updates an entry and whether it binds took over a minute.
+- **Building.** `buildGraph` keeps an index of the entries in a map, and a map in the runtime
+  package copies when an entry is added. At 100,000 entries a build takes minutes, where the
+  hand-written code takes under a tenth of a second. Sharing storage for maps and sets was built
+  and then taken out again: two reviews each found a way for it to give a wrong answer.
+- **The cycle check.** It scans every citation for each entry it visits. It is still faster than
+  the hand-written check from 1,000 entries up (2.6 s against 16 s on a ring of 10,000) and uses
+  far less memory.
 
 These are single runs on one Mac with other work running, so take the sizes of the numbers, not
-their last digits. The hand-written code was not measured above the sizes named here. The largest
-of the real registers has a little over 200 entries, far below the sizes where any of this shows.
+their last digits. The largest of the real registers has a little over 200 entries, far below the
+sizes where any of this shows.
 
 ## What it cost
 
 - **Proof.** The spec is about 2,500 lines. Only about the first 550 are the data and code that
   become Dart; the rest states and proves the rules.
-- **An adapter.** The generated file is about 1,100 lines, and the adapter is still three quarters
-  the size of the hand-written graph it replaces (297 lines against 393), because the tool's
-  existing interface was kept: most types have to be converted on the way in and out.
+- **An adapter.** The generated file is about 1,100 lines, and the adapter is still about three
+  quarters the size of the hand-written graph it replaces (284 lines against 393), because the
+  tool's existing interface was kept: most types have to be converted on the way in and out.
 - **Work beyond the proof.** A proof says nothing about speed. Making the verified code fast
-  enough meant a new algorithm and a new proof.
+  enough meant a new algorithm, a new proof, and changes to the translator and the runtime
+  package, which are trusted and not proved.
 
 ## What to take from it
 
