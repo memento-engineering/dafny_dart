@@ -6,13 +6,7 @@
 //
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
-final class Pair {
-  const Pair(this.this_, this.other);
-
-  final String this_;
-
-  final String other;
-
+final class const Pair(final String this_, final String other) {
   @override
   bool operator ==(Object other) =>
       other is Pair && other.this_ == this_ && other.other == this.other;
@@ -24,15 +18,11 @@ final class Pair {
   String toString() => 'Pair($this_, $other)';
 }
 
-final class Digest {
-  const Digest(this.hashCode_, this.toString_, this.get);
-
-  final String hashCode_;
-
-  final String toString_;
-
-  final String get;
-
+final class const Digest(
+  final String hashCode_,
+  final String toString_,
+  final String get,
+) {
   @override
   bool operator ==(Object other) =>
       other is Digest &&
@@ -47,18 +37,11 @@ final class Digest {
   String toString() => 'Digest($hashCode_, $toString_, $get)';
 }
 
-sealed class Source {
-  const Source();
-
+sealed class const Source() {
   String get get;
 }
 
-final class Cache extends Source {
-  const Cache(this.get);
-
-  @override
-  final String get;
-
+final class const Cache(@override final String get) extends Source {
   @override
   bool operator ==(Object other) => other is Cache && other.get == get;
 
@@ -69,14 +52,8 @@ final class Cache extends Source {
   String toString() => 'Cache($get)';
 }
 
-final class Network extends Source {
-  const Network(this.get, this.retry);
-
-  @override
-  final String get;
-
-  final bool retry;
-
+final class const Network(@override final String get, final bool retry)
+    extends Source {
   @override
   bool operator ==(Object other) =>
       other is Network && other.get == get && other.retry == retry;

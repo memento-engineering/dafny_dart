@@ -2,6 +2,21 @@ using System.Text;
 
 namespace DafnyDart.Emit;
 
+/// <summary>Writes integers as Dart int literals.</summary>
+public static class IntLiteral {
+  /// <summary>The decimal literal, with separators between groups of three once it has five digits.</summary>
+  public static string Of(BigInteger value) {
+    var digits = BigInteger.Abs(value).ToString();
+    var sign = value.Sign < 0 ? "-" : "";
+    if (digits.Length < 5) {
+      return sign + digits;
+    }
+
+    var first = (digits.Length - 1) % 3 + 1;
+    return sign + digits[..first] + string.Concat(digits[first..].Chunk(3).Select(group => "_" + new string(group)));
+  }
+}
+
 /// <summary>Writes the value of a Dafny string literal as a single-quoted, plain ASCII Dart literal.</summary>
 public static class StringLiteral {
   /// <summary>The Dart literal with the same Unicode scalar values.</summary>

@@ -8,20 +8,30 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-extension type Rate._(int _value) implements int {
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
+extension type const Rate._(int _value) implements int {
   /// Creates a [Rate] from an integer in its range.
   ///
   /// Throws a [RangeError] unless `-100 <= value <= 100`.
-  Rate(int value)
-    : this._(RangeError.checkValueInInterval(value, -100, 100, 'value'));
+  factory(int value) {
+    if (value >= -100 && value <= 100) {
+      return Rate._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, -100, 100, 'value');
+  }
 }
 
-extension type Count._(int _value) implements int {
+extension type const Count._(int _value) implements int {
   /// Creates a [Count] from an integer in its range.
   ///
   /// Throws a [RangeError] unless `0 <= value <= 1000`.
-  Count(int value)
-    : this._(RangeError.checkValueInInterval(value, 0, 1000, 'value'));
+  factory(int value) {
+    if (value >= 0 && value <= 1000) {
+      return Count._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 1000, 'value');
+  }
 }
 
 Rate negate(Rate rate) => Rate._(0 - rate);
@@ -55,4 +65,4 @@ ValueSeq<Rate> listed(Rate a, Rate b) =>
         Rate._((a * b).withoutNegativeZero),
         Rate._(((0 - a) * b).withoutNegativeZero),
       ])
-    : ValueSeq<Rate>.empty();
+    : .empty();

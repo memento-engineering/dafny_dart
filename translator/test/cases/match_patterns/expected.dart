@@ -6,23 +6,25 @@
 //
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
-extension type Level._(int _value) implements int {
+import 'package:dafny_values/dafny_values.dart';
+
+extension type const Level._(int _value) implements int {
   /// Creates a [Level] from an integer in its range.
   ///
   /// Throws a [RangeError] unless `0 <= value <= 9`.
-  Level(int value)
-    : this._(RangeError.checkValueInInterval(value, 0, 9, 'value'));
+  factory(int value) {
+    if (value >= 0 && value <= 9) {
+      return Level._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 9, 'value');
+  }
 }
 
 enum Light { red, amber, green }
 
-sealed class Reading {
-  const Reading();
-}
+sealed class const Reading();
 
-final class Missing extends Reading {
-  const Missing();
-
+final class const Missing() extends Reading {
   @override
   bool operator ==(Object other) => other is Missing;
 
@@ -33,11 +35,7 @@ final class Missing extends Reading {
   String toString() => 'Missing()';
 }
 
-final class Measured extends Reading {
-  const Measured(this.level);
-
-  final Level level;
-
+final class const Measured(final Level level) extends Reading {
   @override
   bool operator ==(Object other) => other is Measured && other.level == level;
 
@@ -48,13 +46,7 @@ final class Measured extends Reading {
   String toString() => 'Measured($level)';
 }
 
-final class Named extends Reading {
-  const Named(this.name, this.light);
-
-  final String name;
-
-  final Light light;
-
+final class const Named(final String name, final Light light) extends Reading {
   @override
   bool operator ==(Object other) =>
       other is Named && other.name == name && other.light == light;
@@ -78,14 +70,14 @@ String ofLevel(Level level) => switch (level) {
 };
 
 Light ofText(String text) => switch (text) {
-  'red' => Light.red,
-  'amber' => Light.amber,
-  _ => Light.green,
+  'red' => .red,
+  'amber' => .amber,
+  _ => .green,
 };
 
 bool warns(Light light) => switch (light) {
-  Light.red || Light.amber => true,
-  Light.green => false,
+  .red || .amber => true,
+  .green => false,
 };
 
 Reading echo(Reading reading) => switch (reading) {
@@ -94,9 +86,9 @@ Reading echo(Reading reading) => switch (reading) {
 };
 
 bool agree(Light a, Light b) => switch ((a, b)) {
-  (Light.red, Light.red) => true,
-  (Light.amber, Light.amber) => true,
-  (Light.green, Light.green) => true,
+  (.red, .red) => true,
+  (.amber, .amber) => true,
+  (.green, .green) => true,
   _ => false,
 };
 
@@ -104,7 +96,7 @@ String summary(Reading reading) => switch (reading) {
   Missing() => 'missing',
   Measured(level: 0) => 'off',
   Measured() => 'on',
-  Named(name: 'main', light: Light.red) => 'main is red',
-  Named(:final name, light: Light.red) => name,
+  Named(name: 'main', light: .red) => 'main is red',
+  Named(:final name, light: .red) => name,
   Named() => 'fine',
 };

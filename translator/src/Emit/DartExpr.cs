@@ -61,6 +61,12 @@ public readonly record struct DartExpr(string Text, Binding Binds) {
   /// </summary>
   public static string List(IEnumerable<DartExpr> items) => string.Join(", ", Items(items));
 
+  /// <summary>Arguments under the same rule as <see cref="List"/>, each with its name when it has one.</summary>
+  public static string Arguments(IEnumerable<(string? Name, DartExpr Value)> arguments) {
+    var all = arguments.ToList();
+    return string.Join(", ", Items(all.Select(a => a.Value)).Zip(all, (text, a) => a.Name == null ? text : $"{a.Name}: {text}"));
+  }
+
   /// <summary>The entries of a map literal, under the same rule as <see cref="List"/>.</summary>
   public static string Entries(IEnumerable<(DartExpr Key, DartExpr Value)> entries) =>
     string.Join(", ", Items(entries.SelectMany(e => new[] { e.Key, e.Value })).Chunk(2).Select(e => $"{e[0]}: {e[1]}"));

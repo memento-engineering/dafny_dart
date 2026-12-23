@@ -7,18 +7,11 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
 /// Where a citation points. Every constructor has the field [text].
-sealed class Target {
-  const Target();
-
+sealed class const Target() {
   String get text;
 }
 
-final class Local extends Target {
-  const Local(this.text);
-
-  @override
-  final String text;
-
+final class const Local(@override final String text) extends Target {
   @override
   bool operator ==(Object other) => other is Local && other.text == text;
 
@@ -29,14 +22,8 @@ final class Local extends Target {
   String toString() => 'Local($text)';
 }
 
-final class Remote extends Target {
-  const Remote(this.register, this.text);
-
-  final String register;
-
-  @override
-  final String text;
-
+final class const Remote(final String register, @override final String text)
+    extends Target {
   @override
   bool operator ==(Object other) =>
       other is Remote && other.register == register && other.text == text;
@@ -49,13 +36,9 @@ final class Remote extends Target {
 }
 
 /// The state of an entry.
-sealed class Status {
-  const Status();
-}
+sealed class const Status();
 
-final class Accepted extends Status {
-  const Accepted();
-
+final class const Accepted() extends Status {
   @override
   bool operator ==(Object other) => other is Accepted;
 
@@ -66,9 +49,7 @@ final class Accepted extends Status {
   String toString() => 'Accepted()';
 }
 
-final class Rejected extends Status {
-  const Rejected();
-
+final class const Rejected() extends Status {
   @override
   bool operator ==(Object other) => other is Rejected;
 
@@ -79,11 +60,7 @@ final class Rejected extends Status {
   String toString() => 'Rejected()';
 }
 
-final class Superseded extends Status {
-  const Superseded(this.successor);
-
-  final Target successor;
-
+final class const Superseded(final Target successor) extends Status {
   @override
   bool operator ==(Object other) =>
       other is Superseded && other.successor == successor;

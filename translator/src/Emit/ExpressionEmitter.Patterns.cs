@@ -5,27 +5,31 @@ namespace DafnyDart.Emit;
 // The patterns of match.
 public sealed partial class ExpressionEmitter {
   /// <summary>The Dart pattern for a Dafny pattern on a value of the given type.</summary>
-  public string Pattern(ExtendedPattern pattern, Type type) {
+  public string Pattern(ExtendedPattern pattern, Type type) => Pattern(pattern, type, type);
+
+  // The place is the type that decides whether an enum value is written short. It differs from the type
+  // of the value for a field that is declared with a type parameter.
+  private string Pattern(ExtendedPattern pattern, Type type, Type place) {
     switch (pattern) {
       case DisjunctivePattern either:
-        return string.Join(" || ", either.Alternatives.Select(alternative => Pattern(alternative, type)));
+        return string.Join(" || ", either.Alternatives.Select(alternative => Pattern(alternative, type, place)));
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal }:
         return StringLiteral.Of(literal);
       case LitPattern { OptimisticallyDesugaredLit.Value: bool value }:
         return value ? "true" : "false";
       case LitPattern { OptimisticallyDesugaredLit.Value: BigInteger value } when TypeFacts.Newtype(type) != null:
-        return value.ToString();
+        return IntLiteral.Of(value);
       case IdPattern { Arguments: null, ResolvedLit: null, Ctor: null } binder:
         return IsBinding(binder) ? $"final {names.Local(binder.BoundVar!)}" : "_";
       case IdPattern { Ctor: { } ctor, Arguments: not null } constructor:
-        return Constructor(constructor, ctor, type);
+        return Constructor(constructor, ctor, type, place);
       default:
         throw new RefusalException(pattern.Origin, $"pattern of kind {pattern.GetType().Name}",
           "the translator has no Dart for it");
     }
   }
 
-  private string Constructor(IdPattern pattern, DatatypeCtor ctor, Type type) {
+  private string Constructor(IdPattern pattern, DatatypeCtor ctor, Type type, Type place) {
     var datatype = ctor.EnclosingDatatype!;
     var typeArguments = TypeParameter.SubstitutionMap(datatype.TypeArgs, type.NormalizeExpand().TypeArgs);
     var fields = ctor.Formals.Zip(pattern.Arguments!).Where(pair => !pair.First.IsGhost)
@@ -36,12 +40,12 @@ public sealed partial class ExpressionEmitter {
 
     var shape = Datatypes.ShapeOf(datatype);
     if (shape == DatatypeShape.Enum) {
-      return names.Qualified(ctor);
+      return EnumValue(ctor, place);
     }
 
     var arguments = fields.Where(f => !MatchesAnything(f.Pattern)).Select(f => {
       var field = NameTable.Field(f.Field);
-      var inner = Pattern(f.Pattern, f.Type);
+      var inner = Pattern(f.Pattern, f.Type, f.Field.Type);
       return inner == $"final {field}" ? $":{inner}" : $"{field}: {inner}";
     });
     return $"{names.Of(shape == DatatypeShape.Record ? datatype : ctor)}({string.Join(", ", arguments)})";

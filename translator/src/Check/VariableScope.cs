@@ -12,12 +12,24 @@ public sealed class VariableScope {
   private readonly HashSet<string> typeParameters;
   private readonly Dictionary<string, string> dafnyNames = [];
   private readonly List<string> inScope = [];
+  private readonly string? accumulator;
 
-  /// <summary>Creates the scope of a function with its type parameters and compiled parameters.</summary>
-  public VariableScope(Function function, NameTable names, Refusals refusals) {
+  /// <summary>
+  /// Creates the scope of a function with its type parameters and compiled parameters. The variable
+  /// that a loop collects in is a variable of the function too.
+  /// </summary>
+  public VariableScope(Function function, NameTable names, Refusals refusals, bool hasAccumulator) {
     this.names = names;
     this.refusals = refusals;
     typeParameters = function.TypeArgs.Select(NameTable.Of).ToHashSet();
+    if (hasAccumulator) {
+      accumulator = names.Accumulator;
+      if (names.IsTopLevel(accumulator) || typeParameters.Contains(accumulator)) {
+        refusals.Add(function.NameNode.Origin, $"name '{accumulator}'",
+          $"the loop of '{function.Name}' needs it for the variable it collects in, and a declaration has it; rename the declaration");
+      }
+    }
+
     foreach (var parameter in function.Ins.Where(p => !p.IsGhost)) {
       Declare(parameter);
     }
@@ -44,6 +56,9 @@ public sealed class VariableScope {
     if (inScope.Contains(variable.Name)) {
       refusals.Add(variable.Origin, $"variable '{variable.Name}'",
         "it has the name of another variable in scope, which Dart does not allow; rename one");
+    } else if (name == accumulator) {
+      refusals.Add(variable.Origin, $"name '{name}'",
+        "the loop that the function becomes needs it for the variable it collects in; rename the variable");
     } else if (names.IsTopLevel(name)) {
       RefuseName(variable, name, "a declaration of the library");
     } else if (typeParameters.Contains(name)) {

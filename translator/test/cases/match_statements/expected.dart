@@ -8,13 +8,12 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-sealed class Option<T> {
-  const Option();
-}
+export 'package:dafny_values/dafny_values.dart'
+    show ValueMap, ValueSeq, ValueSet;
 
-final class None<T> extends Option<T> {
-  const None();
+sealed class const Option<T>();
 
+final class const None<T>() extends Option<T> {
   @override
   bool operator ==(Object other) => other is None<Object?>;
 
@@ -25,11 +24,7 @@ final class None<T> extends Option<T> {
   String toString() => 'None()';
 }
 
-final class Some<T> extends Option<T> {
-  const Some(this.value);
-
-  final T value;
-
+final class const Some<T>(final T value) extends Option<T> {
   @override
   bool operator ==(Object other) =>
       other is Some<Object?> && other.value == value;
@@ -41,15 +36,9 @@ final class Some<T> extends Option<T> {
   String toString() => 'Some($value)';
 }
 
-sealed class Result<T> {
-  const Result();
-}
+sealed class const Result<T>();
 
-final class Ok<T> extends Result<T> {
-  const Ok(this.value);
-
-  final T value;
-
+final class const Ok<T>(final T value) extends Result<T> {
   @override
   bool operator ==(Object other) =>
       other is Ok<Object?> && other.value == value;
@@ -61,11 +50,7 @@ final class Ok<T> extends Result<T> {
   String toString() => 'Ok($value)';
 }
 
-final class Err<T> extends Result<T> {
-  const Err(this.error);
-
-  final String error;
-
+final class const Err<T>(final String error) extends Result<T> {
   @override
   bool operator ==(Object other) =>
       other is Err<Object?> && other.error == error;
@@ -79,15 +64,11 @@ final class Err<T> extends Result<T> {
 
 enum Mode { strict, lenient }
 
-final class Item {
-  const Item(this.name, this.alias, this.mode);
-
-  final String name;
-
-  final Option<String> alias;
-
-  final Mode mode;
-
+final class const Item(
+  final String name,
+  final Option<String> alias,
+  final Mode mode,
+) {
   @override
   bool operator ==(Object other) =>
       other is Item &&
@@ -132,8 +113,8 @@ Result<String> admit(String text, Mode mode, ValueSet<String> blocked) {
         return Err<String>('blocked');
       }
       return switch (mode) {
-        Mode.strict => Err<String>('strict'),
-        Mode.lenient => Ok<String>(name),
+        .strict => Err<String>('strict'),
+        .lenient => Ok<String>(name),
       };
   }
 }
@@ -142,25 +123,31 @@ ValueMap<String, String> aliases(
   ValueSeq<Item> items,
   ValueMap<String, String> known,
 ) {
-  if (items.isEmpty) {
-    return known;
+  while (true) {
+    if (items.isEmpty) {
+      return known;
+    }
+    final Item item = items[0];
+    switch (item.alias) {
+      case None():
+        items = items.sublist(1);
+        continue;
+      case Some(value: final alias):
+        if (known.containsKey(alias)) {
+          return known;
+        }
+        (items, known) = (items.sublist(1), known.withEntry(alias, item.name));
+        continue;
+    }
   }
-  final Item item = items[0];
-  return switch (item.alias) {
-    None() => aliases(items.sublist(1), known),
-    Some(value: final alias) =>
-      known.containsKey(alias)
-          ? known
-          : aliases(items.sublist(1), known.withEntry(alias, item.name)),
-  };
 }
 
 String explain(Mode mode, bool loud, String text) {
   switch (mode) {
-    case Mode.strict:
+    case .strict:
       final String prefix = 'strict ' + text;
       return prefix + prefix;
-    case Mode.lenient:
+    case .lenient:
       switch (loud) {
         case true:
           final String shout = text + '!';

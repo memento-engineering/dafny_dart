@@ -7,12 +7,14 @@ public sealed class DatatypeEmitter {
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly DocComments docs;
+  private readonly ParameterEmitter parameters;
 
   /// <summary>Creates the emitter for one library.</summary>
   public DatatypeEmitter(NameTable names, TypeEmitter types, DocComments docs) {
     this.names = names;
     this.types = types;
     this.docs = docs;
+    parameters = new ParameterEmitter(names, types);
   }
 
   /// <summary>Returns the top-level Dart declarations of a datatype, in order.</summary>
@@ -37,19 +39,19 @@ public sealed class DatatypeEmitter {
     var name = names.Of(datatype);
     var getters = Datatypes.CompiledFields(datatype.Ctors[0])
       .Where(field => Datatypes.IsInEveryConstructor(datatype, field.Name))
-      .Select(field => $"{docs.Of(field)}{types.Written(field.Type)} get {NameTable.Field(field)};");
-    return $"{docs.Of(datatype)}sealed class {name}{TypeEmitter.Parameters(datatype.TypeArgs)} "
-      + Members([$"const {name}();", .. getters]);
+      .Select(field => $"{docs.Of(field)}{types.Written(field.Type)} get {NameTable.Field(field)};")
+      .ToList();
+    return $"{docs.Of(datatype)}sealed class const {name}{TypeEmitter.Parameters(datatype.TypeArgs)}()"
+      + (getters.Count == 0 ? ";" : $" {Members(getters)}");
   }
 
   private string FinalClass(IndDatatypeDecl datatype, DatatypeCtor ctor, string name, string parent) {
     var fields = Datatypes.CompiledFields(ctor).ToList();
     var fieldNames = fields.Select(NameTable.Field).ToList();
     var isSealed = parent != "";
-    var declarations = fields.Select((field, i) =>
-      docs.Of(field)
-      + (isSealed && Datatypes.IsInEveryConstructor(datatype, field.Name) ? "@override\n" : "")
-      + $"final {types.Written(field.Type)} {fieldNames[i]};");
+    var header = parameters.List(fields, field => (
+      docs.Of(field) + (isSealed && Datatypes.IsInEveryConstructor(datatype, field.Name) ? "@override " : ""),
+      $"final {types.Written(field.Type)} {NameTable.Field(field)}"));
 
     // Equality looks at the contents and not at the type arguments, so that it stays symmetric.
     var self = name + TypeEmitter.Brackets(datatype.TypeArgs.Select(_ => "Object?"));
@@ -58,9 +60,7 @@ public sealed class DatatypeEmitter {
       .Prepend($"other is {self}"));
     var hash = fields.Count == 0 ? $"({name}).hashCode" : $"Object.hash({name}, {string.Join(", ", fieldNames)})";
     var text = string.Join(", ", fieldNames.Select(f => $"${f}"));
-    return $"final class {name}{TypeEmitter.Parameters(datatype.TypeArgs)}{parent} " + Members([
-      $"const {name}({string.Join(", ", fieldNames.Select(f => $"this.{f}"))});",
-      .. declarations,
+    return $"final class const {name}{TypeEmitter.Parameters(datatype.TypeArgs)}({header}){parent} " + Members([
       $"@override\nbool operator ==(Object other) => {equality};",
       $"@override\nint get hashCode => {hash};",
       $"@override\nString toString() => '{name}({text})';",

@@ -18,7 +18,7 @@ BigInt dozen() => BigInt.from(12);
 
 BigInt minusFive() => BigInt.from(-5);
 
-BigInt limit() => BigInt.from(9007199254740991);
+BigInt limit() => BigInt.from(9_007_199_254_740_991);
 
 BigInt pastLimit() => BigInt.parse('9007199254740992');
 
@@ -43,5 +43,13 @@ BigInt mixed(BigInt a, BigInt b, BigInt c) => a - b * (c + BigInt.one);
 
 BigInt grouped(BigInt a, BigInt b, BigInt c) => a - (b - c);
 
-BigInt triangle(BigInt n) =>
-    n <= BigInt.zero ? BigInt.zero : n + triangle(n - BigInt.one);
+BigInt triangle(BigInt n) {
+  BigInt acc = BigInt.zero;
+  while (true) {
+    if (n <= BigInt.zero) {
+      return acc;
+    }
+    acc += n;
+    n = n - BigInt.one;
+  }
+}

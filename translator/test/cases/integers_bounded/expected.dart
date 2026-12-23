@@ -9,28 +9,34 @@
 import 'package:dafny_values/dafny_values.dart';
 
 /// An amount in cents.
-extension type Cents._(int _value) implements int {
+extension type const Cents._(int _value) implements int {
   /// Creates a [Cents] from an integer in its range.
   ///
-  /// Throws a [RangeError] unless `-9007199254740991 <= value <= 9007199254740991`.
-  Cents(int value)
-    : this._(
-        RangeError.checkValueInInterval(
-          value,
-          -9007199254740991,
-          9007199254740991,
-          'value',
-        ),
-      );
+  /// Throws a [RangeError] unless `-9_007_199_254_740_991 <= value <= 9_007_199_254_740_991`.
+  factory(int value) {
+    if (value >= -9_007_199_254_740_991 && value <= 9_007_199_254_740_991) {
+      return Cents._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(
+      value,
+      -9_007_199_254_740_991,
+      9_007_199_254_740_991,
+      'value',
+    );
+  }
 }
 
 /// A whole percentage, which may be negative.
-extension type Rate._(int _value) implements int {
+extension type const Rate._(int _value) implements int {
   /// Creates a [Rate] from an integer in its range.
   ///
   /// Throws a [RangeError] unless `-100 <= value <= 100`.
-  Rate(int value)
-    : this._(RangeError.checkValueInInterval(value, -100, 100, 'value'));
+  factory(int value) {
+    if (value >= -100 && value <= 100) {
+      return Rate._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, -100, 100, 'value');
+  }
 }
 
 Cents nothing() => Cents._(0);

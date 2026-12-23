@@ -29,11 +29,8 @@ final class ValueSource {
     switch (value) {
       case ValueSeq<Object?>():
         final items = [for (final item in value) rebuilt(item!)];
-        return ValueSeq<Object>([
-          'before',
-          ...items,
-          'after',
-        ]).sublist(1, items.length + 1);
+        return ValueSeq<Object>(['before', ...items, 'after'])
+            .sublist(1, items.length + 1);
       case ValueSet<Object?>():
         final items = [for (final item in value) rebuilt(item!)];
         return ValueSet<Object>([...items..shuffle(random), ...items]);

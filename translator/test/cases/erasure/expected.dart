@@ -8,12 +8,10 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
 /// A name with an origin that only proofs can see.
-final class Tagged {
-  const Tagged(this.name);
-
-  final String name;
-
+final class const Tagged(final String name) {
   @override
   bool operator ==(Object other) => other is Tagged && other.name == name;
 

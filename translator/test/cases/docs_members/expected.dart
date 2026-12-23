@@ -7,24 +7,19 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
 /// Somewhere to go.
-sealed class Place {
-  const Place();
-
+sealed class const Place() {
   /// What people call it.
   String get name;
 }
 
 /// A place with a street.
-final class Town extends Place {
-  const Town(this.name, this.street);
-
+final class const Town(
   /// What people call it.
-  @override
-  final String name;
+  @override final String name,
 
   /// Its main street.
-  final String street;
-
+  final String street,
+) extends Place {
   @override
   bool operator ==(Object other) =>
       other is Town && other.name == name && other.street == street;
@@ -37,13 +32,10 @@ final class Town extends Place {
 }
 
 /// A place without one.
-final class Lake extends Place {
-  const Lake(this.name);
-
+final class const Lake(
   /// The name on the map.
-  @override
-  final String name;
-
+  @override final String name,
+) extends Place {
   @override
   bool operator ==(Object other) => other is Lake && other.name == name;
 
@@ -62,16 +54,14 @@ enum Season {
   winter,
 }
 
-final class Visit {
-  const Visit(this.place, this.season);
-
-  final Place place;
+final class const Visit(
+  final Place place,
 
   /// When it happened.
   ///
   /// Never [Season.winter].
-  final Season season;
-
+  final Season season,
+) {
   @override
   bool operator ==(Object other) =>
       other is Visit && other.place == place && other.season == season;
@@ -91,6 +81,6 @@ String describe(Visit visit) => nameOf(visit.place) + _suffix(visit.season);
 
 /// What [season] adds.
 String _suffix(Season season) => switch (season) {
-  Season.summer => ', in the sun',
+  .summer => ', in the sun',
   _ => '',
 };

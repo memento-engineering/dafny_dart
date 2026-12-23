@@ -8,6 +8,8 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
 String first(ValueSeq<String> slugs) => slugs.isEmpty ? '' : slugs[0];
 
 String title(ValueSeq<String> slugs) => '# ' + first(slugs);

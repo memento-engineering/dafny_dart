@@ -10,9 +10,9 @@ typedef Name = String;
 
 enum Color { red, green }
 
-bool same(Color left, Color right) => left == right && left == Color.red;
+bool same(Color left, Color right) => left == right && left == .red;
 
 Name nameOf(Color color) => switch (color) {
-  Color.red => 'red',
-  Color.green => 'green',
+  .red => 'red',
+  .green => 'green',
 };

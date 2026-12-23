@@ -73,7 +73,7 @@ public sealed partial class ExpressionEmitter {
     value.IsZero ? "BigInt.zero"
     : value.IsOne ? "BigInt.one"
     : value == 2 ? "BigInt.two"
-    : BigInteger.Abs(value) <= NewtypeRange.Exact ? $"BigInt.from({value})"
+    : BigInteger.Abs(value) <= NewtypeRange.Exact ? $"BigInt.from({IntLiteral.Of(value)})"
     : $"BigInt.parse('{value}')";
 
   // A literal, or an operator applied to integers of the same type.
@@ -105,7 +105,7 @@ public sealed partial class ExpressionEmitter {
   private DartExpr Native(Expression expr) {
     expr = erasure.Strip(expr);
     if (Literals.Integer(expr) is { } literal) {
-      return new DartExpr(literal.ToString(), literal.Sign < 0 ? Emit.Binding.Prefix : Emit.Binding.Primary);
+      return new DartExpr(IntLiteral.Of(literal), literal.Sign < 0 ? Emit.Binding.Prefix : Emit.Binding.Primary);
     }
 
     if (Cardinality(expr) is { } collection) {
@@ -148,7 +148,7 @@ public sealed partial class ExpressionEmitter {
 
     var native = TypeFacts.Newtype(e.E0.Type) != null || (IsSmall(e.E0) && IsSmall(e.E1));
     if (!native) {
-      return DartExpr.Binary(Value(e.E0), op, Value(e.E1), binds);
+      return DartExpr.Binary(Value(e.E0), op, Compared(e.E1, e.E0.Type), binds);
     }
 
     // Two extension types are unrelated to Dart, and its analyzer objects to an equality between them.
@@ -157,6 +157,11 @@ public sealed partial class ExpressionEmitter {
       && NativeNewtype(e.E0) is { } leftType && NativeNewtype(e.E1) is { } rightType && leftType != rightType;
     return DartExpr.Binary(unrelated ? left.Dot("toInt()") : left, op, Native(e.E1), binds);
   }
+
+  // The right side of an equality is a place with the type of the left side. Dart gives that type to a
+  // shorthand that stands there itself, and not to one inside a conditional or a switch.
+  private DartExpr Compared(Expression expr, Type left) =>
+    Value(expr, erasure.Strip(expr) is ITEExpr or NestedMatchExpr ? null : left);
 
   /// <summary>The bounded newtype that the native form still has in Dart, or null when it is a plain int.</summary>
   private NewtypeDecl? NativeNewtype(Expression expr) {

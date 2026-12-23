@@ -8,8 +8,10 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq, ValueSet;
+
 ValueSeq<String> reveals(ValueSeq<String> names) =>
-    names.length > 1 ? ValueSeq<String>.empty() : names;
+    names.length > 1 ? .empty() : names;
 
 ValueSeq<String> assertsBy(ValueSeq<String> names) => names;
 
@@ -20,8 +22,15 @@ bool picks(ValueSet<String> names) => names.isEmpty ? false : true;
 
 ValueSeq<String> drops(ValueSeq<String> names) => names;
 
-ValueSeq<String> _repeated(String name, BigInt times) => times == BigInt.zero
-    ? ValueSeq<String>.empty()
-    : ValueSeq<String>([name]) + _repeated(name, times - BigInt.one);
+ValueSeq<String> _repeated(String name, BigInt times) {
+  ValueSeq<String> acc = .empty();
+  while (true) {
+    if (times == BigInt.zero) {
+      return acc;
+    }
+    acc += ValueSeq<String>([name]);
+    times = times - BigInt.one;
+  }
+}
 
 ValueSeq<String> joined(String name) => _repeated(name, BigInt.from(3));

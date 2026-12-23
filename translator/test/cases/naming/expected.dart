@@ -8,6 +8,8 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
 enum Mode { default_, final_, other }
 
 String urlOf(String host) => 'https://' + host;
@@ -16,11 +18,11 @@ String id(String text) => text;
 
 bool isHTTPS(String url) => url == urlOf('localhost');
 
-Mode x() => Mode.final_;
+Mode x() => .final_;
 
 Mode switch_(Mode mode) => switch (mode) {
-  Mode.default_ => Mode.other,
-  _ => Mode.default_,
+  .default_ => .other,
+  _ => .default_,
 };
 
 String with_(String final_, bool late_) => late_ ? final_ : '';

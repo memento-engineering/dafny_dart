@@ -6,13 +6,9 @@
 //
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
-sealed class Option<T> {
-  const Option();
-}
+sealed class const Option<T>();
 
-final class None<T> extends Option<T> {
-  const None();
-
+final class const None<T>() extends Option<T> {
   @override
   bool operator ==(Object other) => other is None<Object?>;
 
@@ -23,11 +19,7 @@ final class None<T> extends Option<T> {
   String toString() => 'None()';
 }
 
-final class Some<T> extends Option<T> {
-  const Some(this.value);
-
-  final T value;
-
+final class const Some<T>(final T value) extends Option<T> {
   @override
   bool operator ==(Object other) =>
       other is Some<Object?> && other.value == value;
@@ -39,15 +31,9 @@ final class Some<T> extends Option<T> {
   String toString() => 'Some($value)';
 }
 
-sealed class Result<T, E> {
-  const Result();
-}
+sealed class const Result<T, E>();
 
-final class Ok<T, E> extends Result<T, E> {
-  const Ok(this.value);
-
-  final T value;
-
+final class const Ok<T, E>(final T value) extends Result<T, E> {
   @override
   bool operator ==(Object other) =>
       other is Ok<Object?, Object?> && other.value == value;
@@ -59,11 +45,7 @@ final class Ok<T, E> extends Result<T, E> {
   String toString() => 'Ok($value)';
 }
 
-final class Err<T, E> extends Result<T, E> {
-  const Err(this.error);
-
-  final E error;
-
+final class const Err<T, E>(final E error) extends Result<T, E> {
   @override
   bool operator ==(Object other) =>
       other is Err<Object?, Object?> && other.error == error;
@@ -75,11 +57,7 @@ final class Err<T, E> extends Result<T, E> {
   String toString() => 'Err($error)';
 }
 
-final class Box<T> {
-  const Box(this.item);
-
-  final T item;
-
+final class const Box<T>(final T item) {
   @override
   bool operator ==(Object other) => other is Box<Object?> && other.item == item;
 

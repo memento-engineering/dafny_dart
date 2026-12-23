@@ -17,6 +17,9 @@ public static class NameRules {
     "ValueMap", "EuclideanInt", "EuclideanBigInt", "NegativeZeroInt",
   ];
 
+  // The types of dart:core that a Dafny author would write as a variable, and that are not avoided above.
+  private static readonly HashSet<string> LowercaseTypes = ["double", "num", "pragma"];
+
   private static readonly HashSet<string> ObjectMembers = ["hashCode", "runtimeType", "toString", "noSuchMethod"];
 
   // What every Dart enum already declares; a value of that name would not compile.
@@ -39,10 +42,14 @@ public static class NameRules {
   public static string Function(string name) => LowerCamel(name) is var dart && dart == "main" ? "main_" : dart;
 
   /// <summary>
-  /// Whether a Dart type cannot have this name: a field of type <c>get</c> reads as a getter, and a
-  /// top-level <c>main</c> must be a function.
+  /// Whether no type of the library can have this Dart name. A field of type <c>get</c> reads as a
+  /// getter, and a top-level <c>main</c> must be a function. The rest are names that generated
+  /// classes declare or inherit, and there the member would hide the type: the parameter of
+  /// <c>==</c>, the parameter and the field of a bounded newtype, the list of an enum's values, and
+  /// the members of every object.
   /// </summary>
-  public static bool IsNoTypeName(string name) => name is "get" or "main";
+  public static bool IsNoTypeName(string name) =>
+    name is "get" or "main" or "other" or "value" or "_value" or "values" || ObjectMembers.Contains(name);
 
   /// <summary>Why no Dart name can be made from a Dafny name, or null when one can.</summary>
   public static string? Problem(string name) =>
@@ -55,6 +62,13 @@ public static class NameRules {
     var dart = name.Replace("'", "Prime");
     return Avoided.Contains(dart) ? dart + "_" : dart;
   }
+
+  /// <summary>
+  /// The name of a closure's parameter. It has no type in front of it, so <c>(num) => ...</c> reads
+  /// as a parameter of type <c>num</c>, and the analyzer reports it.
+  /// </summary>
+  public static string ClosureParameter(string name) =>
+    Plain(name) is var dart && LowercaseTypes.Contains(dart) ? dart + "_" : dart;
 
   /// <summary>The name of a datatype field.</summary>
   public static string Field(string name) {

@@ -40,8 +40,9 @@ public sealed class SubsetChecker {
       var types = new TypeChecker(program, refusals);
       switch (declaration) {
         case DatatypeDecl datatype:
-          foreach (var field in datatype.Ctors.SelectMany(Datatypes.CompiledFields)) {
-            types.Check(field.Type, field.Origin);
+          foreach (var ctor in datatype.Ctors) {
+            CheckParameters(Datatypes.CompiledFields(ctor).ToList(), types,
+              _ => $"field of constructor '{ctor.Name}'", _ => $"field of constructor '{ctor.Name}'");
           }
 
           break;
@@ -91,16 +92,40 @@ public sealed class SubsetChecker {
   }
 
   private void CheckFunction(Function function, NameTable names, TypeChecker types) {
-    foreach (var parameter in function.Ins.Where(p => !p.IsGhost)) {
-      types.Check(parameter.Type, parameter.Origin);
-    }
-
+    CheckParameters(function.Ins.Where(p => !p.IsGhost).ToList(), types,
+      p => $"parameter '{p.Name}' of function '{function.Name}'",
+      p => $"default value of parameter '{p.Name}' of function '{function.Name}'");
     types.Check(function.ResultType, function.NameNode.Origin);
     if (program.IsPublic(function)) {
       CheckTotal(function);
     }
 
     new ExpressionChecker(program, refusals, refused, names, types, function).CheckBody();
+  }
+
+  // Dart takes optional positional parameters or named ones, last in both cases, and constants as
+  // default values. The parameters are the compiled ones of a function or a constructor.
+  private void CheckParameters(List<Formal> parameters, TypeChecker types,
+    System.Func<Formal, string> phrase, System.Func<Formal, string> defaultPhrase) {
+    var hasNamed = parameters.Any(p => p.IsNameOnly);
+    var afterDefault = false;
+    foreach (var parameter in parameters) {
+      var isSupported = types.Check(parameter.Type, parameter.Origin);
+      if (!parameter.IsNameOnly && parameter.DefaultValue != null && hasNamed) {
+        refusals.Add(parameter.Origin, phrase(parameter),
+          $"'{parameter.Name}' has a default value by position next to a nameonly one, and Dart allows only one of the two; make it nameonly too");
+      } else if (!parameter.IsNameOnly && parameter.DefaultValue == null && afterDefault) {
+        refusals.Add(parameter.Origin, phrase(parameter),
+          $"'{parameter.Name}' has no default value and follows one that has, and Dart leaves out only the last ones; reorder them or use nameonly");
+      }
+
+      if (isSupported && parameter.DefaultValue is { } value && !Constants.IsConstant(value)) {
+        refusals.Add(value.Origin, defaultPhrase(parameter),
+          "it is not a Dart constant: a bool, a string, a bounded newtype's literal, or a constructor call of such values without type parameters");
+      }
+
+      afterDefault |= !parameter.IsNameOnly && parameter.DefaultValue != null;
+    }
   }
 
   private void CheckTotal(Function function) {

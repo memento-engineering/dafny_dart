@@ -12,26 +12,26 @@
 library;
 
 /// A page number.
-extension type Page._(int _value) implements int {
+extension type const Page._(int _value) implements int {
   /// Creates a [Page] from an integer in its range.
   ///
-  /// Throws a [RangeError] unless `1 <= value <= 100000`.
-  Page(int value)
-    : this._(RangeError.checkValueInInterval(value, 1, 100000, 'value'));
+  /// Throws a [RangeError] unless `1 <= value <= 100_000`.
+  factory(int value) {
+    if (value >= 1 && value <= 100_000) {
+      return Page._(value);
+    }
+    throw RangeError.range(value, 1, 100_000, 'value');
+  }
 }
 
 /// A title, as printed on the cover.
 typedef Title = String;
 
 /// How far a reader got.
-sealed class Progress {
-  const Progress();
-}
+sealed class const Progress();
 
 /// Not opened yet.
-final class Unread extends Progress {
-  const Unread();
-
+final class const Unread() extends Progress {
   @override
   bool operator ==(Object other) => other is Unread;
 
@@ -43,11 +43,7 @@ final class Unread extends Progress {
 }
 
 /// Opened, and stopped at [page].
-final class Started extends Progress {
-  const Started(this.page);
-
-  final Page page;
-
+final class const Started(final Page page) extends Progress {
   @override
   bool operator ==(Object other) => other is Started && other.page == page;
 
@@ -59,9 +55,7 @@ final class Started extends Progress {
 }
 
 /// Read to the end.
-final class Finished extends Progress {
-  const Finished();
-
+final class const Finished() extends Progress {
   @override
   bool operator ==(Object other) => other is Finished;
 
@@ -82,15 +76,13 @@ enum Verdict {
 }
 
 /// One title and how far its reader got.
-final class Item {
-  const Item(this.title, this.progress);
-
+final class const Item(
   /// The title on the cover.
-  final Title title;
+  final Title title,
 
   /// How far the reader got.
-  final Progress progress;
-
+  final Progress progress,
+) {
   @override
   bool operator ==(Object other) =>
       other is Item && other.title == title && other.progress == progress;
@@ -109,6 +101,6 @@ final class Item {
 bool isDone(Item item) => item.progress is Finished;
 
 /// What to do with [item]: [Verdict.keep] it until it is [Finished].
-Verdict judge(Item item) => isDone(item) ? Verdict.discard : Verdict.keep;
+Verdict judge(Item item) => isDone(item) ? .discard : .keep;
 
 Title titleOf(Item item) => item.title;

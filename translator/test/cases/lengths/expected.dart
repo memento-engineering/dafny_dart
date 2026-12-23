@@ -8,12 +8,19 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-extension type Count._(int _value) implements int {
+export 'package:dafny_values/dafny_values.dart'
+    show ValueMap, ValueSeq, ValueSet;
+
+extension type const Count._(int _value) implements int {
   /// Creates a [Count] from an integer in its range.
   ///
-  /// Throws a [RangeError] unless `0 <= value <= 1000000`.
-  Count(int value)
-    : this._(RangeError.checkValueInInterval(value, 0, 1000000, 'value'));
+  /// Throws a [RangeError] unless `0 <= value <= 1_000_000`.
+  factory(int value) {
+    if (value >= 0 && value <= 1_000_000) {
+      return Count._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 1_000_000, 'value');
+  }
 }
 
 bool isEmpty<T>(ValueSeq<T> s) => s.isEmpty;
@@ -46,9 +53,9 @@ String nth(ValueSeq<String> s, BigInt i) =>
 ValueSeq<String> after(ValueSeq<String> s, BigInt i) =>
     BigInt.zero <= i && i < BigInt.from(s.length)
     ? s.sublist((i + BigInt.one).toInt())
-    : ValueSeq<String>.empty();
+    : .empty();
 
 String at(ValueSeq<String> s, Count i) => i < s.length ? s[i] : '';
 
 Count counted<T>(ValueSet<T> s) =>
-    s.length <= 1000000 ? Count._(s.length) : Count._(1000000);
+    s.length <= 1_000_000 ? Count._(s.length) : Count._(1_000_000);

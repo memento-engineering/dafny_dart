@@ -61,8 +61,6 @@ public sealed class DeclarationChecker {
       : function.ByMethodBody != null ? "it is a function by method, and methods are outside the compiled subset"
       : function.Body == null ? "it has no body"
       : function.Reads.Expressions is { Count: > 0 } ? "it has a reads clause, and the heap is outside the compiled subset"
-      : function.Ins.Any(p => p.DefaultValue != null) ? "default parameter values are deferred"
-      : function.Ins.Any(p => p.IsNameOnly) ? "it has a nameonly parameter, and Dart callers pass every argument by position"
       : function.TypeArgs.Any(p => p.TypeBounds.Count > 0) ? "a type parameter with a trait bound is not compiled"
       : null;
     return problem != null && Refuse(function, $"function '{function.Name}'", problem);
@@ -96,8 +94,6 @@ public sealed class DeclarationChecker {
     var problem =
       fields.Any(f => !f.HasName) ? "it has no name; every compiled field needs one"
       : fields.Count > MaxFields ? $"the constructor has more than {MaxFields} fields"
-      : fields.Any(f => f.DefaultValue != null) ? "default values are deferred"
-      : ctor.Formals.Any(f => f.IsNameOnly) ? "it is nameonly, and Dart callers pass every argument by position"
       : null;
     return problem != null && Refuse(ctor, $"field of constructor '{ctor.Name}'", problem);
   }

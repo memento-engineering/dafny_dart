@@ -6,18 +6,11 @@
 //
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
-sealed class Size {
-  const Size();
-
+sealed class const Size() {
   BigInt get amount;
 }
 
-final class Small extends Size {
-  const Small(this.amount);
-
-  @override
-  final BigInt amount;
-
+final class const Small(@override final BigInt amount) extends Size {
   @override
   bool operator ==(Object other) => other is Small && other.amount == amount;
 
@@ -28,12 +21,7 @@ final class Small extends Size {
   String toString() => 'Small($amount)';
 }
 
-final class Large extends Size {
-  const Large(this.amount);
-
-  @override
-  final BigInt amount;
-
+final class const Large(@override final BigInt amount) extends Size {
   @override
   bool operator ==(Object other) => other is Large && other.amount == amount;
 

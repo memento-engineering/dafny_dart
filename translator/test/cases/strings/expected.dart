@@ -8,6 +8,8 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
 String greeting() => 'hello';
 
 String nothing() => '';

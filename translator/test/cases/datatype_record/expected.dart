@@ -7,13 +7,7 @@
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
 /// A named thing that may be pinned.
-final class Label {
-  const Label(this.name, this.pinned);
-
-  final String name;
-
-  final bool pinned;
-
+final class const Label(final String name, final bool pinned) {
   @override
   bool operator ==(Object other) =>
       other is Label && other.name == name && other.pinned == pinned;
@@ -26,13 +20,7 @@ final class Label {
 }
 
 /// A link between two labels.
-final class Link {
-  const Link(this.from, this.to);
-
-  final Label from;
-
-  final Label to;
-
+final class const Link(final Label from, final Label to) {
   @override
   bool operator ==(Object other) =>
       other is Link && other.from == from && other.to == to;

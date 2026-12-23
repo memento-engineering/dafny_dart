@@ -8,6 +8,8 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq;
+
 bool both(bool left, bool right) => left && right;
 
 bool call(BigInt a, BigInt b, BigInt c) => both((a < b), c > (a + b) * c);
@@ -28,12 +30,16 @@ ValueSeq<bool> elements(BigInt a, BigInt b, BigInt c) =>
 ValueMap<bool, bool> entries(BigInt a, BigInt b, BigInt c) =>
     ValueMap<bool, bool>({true: (a < b), c > (a + b) * c: false});
 
-extension type Bound._(int _value) implements int {
+extension type const Bound._(int _value) implements int {
   /// Creates a [Bound] from an integer in its range.
   ///
   /// Throws a [RangeError] unless `0 <= value <= 2`.
-  Bound(int value)
-    : this._(RangeError.checkValueInInterval(value, 0, 2, 'value'));
+  factory(int value) {
+    if (value >= 0 && value <= 2) {
+      return Bound._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 2, 'value');
+  }
 }
 
 ValueSeq<String> slice(ValueSeq<String> names, BigInt a, BigInt b, BigInt c) {

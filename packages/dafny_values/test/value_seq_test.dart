@@ -118,7 +118,7 @@ void main() {
       expect(nested.contains(abcd.sublist(1, 3)), isTrue);
       expect(nested.contains(abcd), isFalse);
       expect((nested as Iterable<Object>).contains('b'), isFalse);
-      expect(nested.contains(null), isFalse);
+      expect((nested as Iterable<Object?>).contains(null), isFalse);
     });
 
     test('holds null as an element', () {

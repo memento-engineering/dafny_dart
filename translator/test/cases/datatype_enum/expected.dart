@@ -14,21 +14,21 @@ enum Action { stop, default_, continue_ }
 
 /// The colour that follows [light].
 Light next(Light light) => switch (light) {
-  Light.red => Light.green,
-  Light.amber => Light.red,
-  Light.green => Light.amber,
+  .red => .green,
+  .amber => .red,
+  .green => .amber,
 };
 
 /// What to do at [light].
 Action actionAt(Light light) => switch (light) {
-  Light.green => Action.continue_,
-  _ => Action.stop,
+  .green => .continue_,
+  _ => .stop,
 };
 
-bool mayGo(Light light) => light == Light.green;
+bool mayGo(Light light) => light == .green;
 
-bool mustWait(Light light) => light != Light.green;
+bool mustWait(Light light) => light != .green;
 
-bool isRed(Light light) => light == Light.red;
+bool isRed(Light light) => light == .red;
 
-Action fallback() => Action.default_;
+Action fallback() => .default_;

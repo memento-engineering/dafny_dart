@@ -8,7 +8,9 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-ValueSeq<String> nothing() => ValueSeq<String>.empty();
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
+ValueSeq<String> nothing() => .empty();
 
 ValueSeq<String> two(String a, String b) => ValueSeq<String>([a, b]);
 
@@ -20,7 +22,7 @@ ValueSeq<String> firstTwo(ValueSeq<String> s) =>
     s.length < 2 ? s : s.sublist(0, 2);
 
 ValueSeq<String> inner(ValueSeq<String> s) =>
-    s.length < 2 ? ValueSeq<String>.empty() : s.sublist(1, s.length - 1);
+    s.length < 2 ? .empty() : s.sublist(1, s.length - 1);
 
 ValueSeq<String> join(ValueSeq<String> a, ValueSeq<String> b) => a + b;
 
@@ -30,13 +32,27 @@ bool lacks(ValueSeq<String> s, String wanted) => !s.contains(wanted);
 
 bool same(ValueSeq<String> a, ValueSeq<String> b) => a == b;
 
-ValueSeq<String> reversed(ValueSeq<String> s) => s.isEmpty
-    ? ValueSeq<String>.empty()
-    : reversed(s.sublist(1)) + ValueSeq<String>([s[0]]);
+ValueSeq<String> reversed(ValueSeq<String> s) {
+  ValueSeq<String> acc = .empty();
+  while (true) {
+    if (s.isEmpty) {
+      return acc;
+    }
+    acc = ValueSeq<String>([s[0]]) + acc;
+    s = s.sublist(1);
+  }
+}
 
-ValueSeq<String> flat(ValueSeq<ValueSeq<String>> table) => table.isEmpty
-    ? ValueSeq<String>.empty()
-    : table[0] + flat(table.sublist(1));
+ValueSeq<String> flat(ValueSeq<ValueSeq<String>> table) {
+  ValueSeq<String> acc = .empty();
+  while (true) {
+    if (table.isEmpty) {
+      return acc;
+    }
+    acc += table[0];
+    table = table.sublist(1);
+  }
+}
 
 ValueSeq<ValueSeq<String>> grid(ValueSeq<String> a, ValueSeq<String> b) =>
     ValueSeq<ValueSeq<String>>([a, b, a + b]);

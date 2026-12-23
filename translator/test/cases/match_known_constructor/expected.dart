@@ -8,13 +8,11 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-sealed class Option<T> {
-  const Option();
-}
+export 'package:dafny_values/dafny_values.dart' show ValueSeq, ValueSet;
 
-final class None<T> extends Option<T> {
-  const None();
+sealed class const Option<T>();
 
+final class const None<T>() extends Option<T> {
   @override
   bool operator ==(Object other) => other is None<Object?>;
 
@@ -25,11 +23,7 @@ final class None<T> extends Option<T> {
   String toString() => 'None()';
 }
 
-final class Some<T> extends Option<T> {
-  const Some(this.value);
-
-  final T value;
-
+final class const Some<T>(final T value) extends Option<T> {
   @override
   bool operator ==(Object other) =>
       other is Some<Object?> && other.value == value;
@@ -41,13 +35,7 @@ final class Some<T> extends Option<T> {
   String toString() => 'Some($value)';
 }
 
-final class Row {
-  const Row(this.name, this.open);
-
-  final String name;
-
-  final bool open;
-
+final class const Row(final String name, final bool open) {
   @override
   bool operator ==(Object other) =>
       other is Row && other.name == name && other.open == open;

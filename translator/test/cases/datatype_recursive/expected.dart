@@ -8,13 +8,11 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-sealed class Stack<T> {
-  const Stack();
-}
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
 
-final class Empty<T> extends Stack<T> {
-  const Empty();
+sealed class const Stack<T>();
 
+final class const Empty<T>() extends Stack<T> {
   @override
   bool operator ==(Object other) => other is Empty<Object?>;
 
@@ -25,13 +23,7 @@ final class Empty<T> extends Stack<T> {
   String toString() => 'Empty()';
 }
 
-final class Push<T> extends Stack<T> {
-  const Push(this.top, this.rest);
-
-  final T top;
-
-  final Stack<T> rest;
-
+final class const Push<T>(final T top, final Stack<T> rest) extends Stack<T> {
   @override
   bool operator ==(Object other) =>
       other is Push<Object?> && other.top == top && other.rest == rest;
@@ -43,13 +35,9 @@ final class Push<T> extends Stack<T> {
   String toString() => 'Push($top, $rest)';
 }
 
-sealed class Tree {
-  const Tree();
-}
+sealed class const Tree();
 
-final class Leaf extends Tree {
-  const Leaf();
-
+final class const Leaf() extends Tree {
   @override
   bool operator ==(Object other) => other is Leaf;
 
@@ -60,15 +48,8 @@ final class Leaf extends Tree {
   String toString() => 'Leaf()';
 }
 
-final class Node extends Tree {
-  const Node(this.left, this.name, this.right);
-
-  final Tree left;
-
-  final String name;
-
-  final Tree right;
-
+final class const Node(final Tree left, final String name, final Tree right)
+    extends Tree {
   @override
   bool operator ==(Object other) =>
       other is Node &&
@@ -83,28 +64,40 @@ final class Node extends Tree {
   String toString() => 'Node($left, $name, $right)';
 }
 
-BigInt depth<T>(Stack<T> stack) => switch (stack) {
-  Empty() => BigInt.zero,
-  Push(:final rest) => BigInt.one + depth<T>(rest),
-};
+BigInt depth<T>(Stack<T> stack) {
+  BigInt acc = BigInt.zero;
+  while (true) {
+    switch (stack) {
+      case Empty():
+        return acc;
+      case Push(:final rest):
+        acc += BigInt.one;
+        stack = rest;
+        continue;
+    }
+  }
+}
 
 T second<T>(Stack<T> stack, T fallback) => switch (stack) {
   Push(rest: Push(top: final second_)) => second_,
   _ => fallback,
 };
 
+/// Recursive: a large input can overflow the stack.
 bool holds(Tree tree, String wanted) => switch (tree) {
   Leaf() => false,
   Node(:final left, :final name, :final right) =>
     name == wanted || holds(left, wanted) || holds(right, wanted),
 };
 
+/// Recursive: a large input can overflow the stack.
 ValueSeq<String> labels(Tree tree) => switch (tree) {
-  Leaf() => ValueSeq<String>.empty(),
+  Leaf() => .empty(),
   Node(:final left, :final name, :final right) =>
     labels(left) + ValueSeq<String>([name]) + labels(right),
 };
 
+/// Recursive: a large input can overflow the stack.
 Tree mirror(Tree tree) => switch (tree) {
   Leaf() => const Leaf(),
   Node(:final left, :final name, :final right) => Node(

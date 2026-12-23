@@ -6,13 +6,7 @@
 //
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
-final class Link {
-  const Link(this.from, this.to);
-
-  final String from;
-
-  final String to;
-
+final class const Link(final String from, final String to) {
   @override
   bool operator ==(Object other) =>
       other is Link && other.from == from && other.to == to;

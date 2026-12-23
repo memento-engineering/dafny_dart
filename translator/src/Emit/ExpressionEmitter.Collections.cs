@@ -4,9 +4,17 @@ namespace DafnyDart.Emit;
 
 // Sequences, sets and maps, and the comprehensions over them.
 public sealed partial class ExpressionEmitter {
-  private DartExpr Display(Expression expr) {
+  private DartExpr Display(Expression expr, Type? place) {
     if (expr is SeqDisplayExpr { Elements.Count: 0 } && TypeFacts.IsString(expr.Type)) {
       return DartExpr.Primary("''");
+    }
+
+    var isShort = (expr, place?.NormalizeExpand()) is
+      (SeqDisplayExpr { Elements.Count: 0 }, SeqType)
+      or (SetDisplayExpr { Elements.Count: 0 }, SetType)
+      or (MapDisplayExpr { Elements.Count: 0 }, MapType);
+    if (isShort && !inFull) {
+      return DartExpr.Primary(".empty()");
     }
 
     var type = types.Derived(expr.Type);

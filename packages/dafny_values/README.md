@@ -19,11 +19,13 @@ The package also has Euclidean division, which is what Dafny's `/` means and wha
 not: `(-7).euclideanDiv(2)` is `-4`. There is one extension method for `int` and one for `BigInt`. The getter
 `withoutNegativeZero` keeps the zero of a product plain on the web, where `0 * -5` is `-0.0`.
 
-It depends on nothing but `dart:core` and runs on the Dart VM and on the web.
+It depends on nothing but `dart:core` and runs on the Dart VM and on the web. It needs Dart 3.13
+or later (Flutter 3.47 or later), as generated packages do.
 
 ## Using it from hand-written Dart
 
-A verified package shows these types in its signatures. Convert at the boundary:
+A verified package shows these types in its signatures, and exports the ones it shows. Convert at
+the boundary:
 
 ```dart
 import 'package:dafny_values/dafny_values.dart';

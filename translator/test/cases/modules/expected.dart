@@ -8,18 +8,14 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq;
+
 /// One part of a path.
 typedef Slug = String;
 
 typedef Path = ValueSeq<Slug>;
 
-final class _Cursor {
-  const _Cursor(this.done, this.todo);
-
-  final Slug done;
-
-  final Path todo;
-
+final class const _Cursor(final Slug done, final Path todo) {
   @override
   bool operator ==(Object other) =>
       other is _Cursor && other.done == done && other.todo == todo;
@@ -33,21 +29,21 @@ final class _Cursor {
 
 Slug join(Path path) => _finish(_Cursor('', path));
 
-Slug _finish(_Cursor cursor) => cursor.todo.isEmpty
-    ? cursor.done
-    : _finish(
-        _Cursor(cursor.done + '/' + cursor.todo[0], cursor.todo.sublist(1)),
-      );
+Slug _finish(_Cursor cursor) {
+  while (true) {
+    if (cursor.todo.isEmpty) {
+      return cursor.done;
+    }
+    cursor = _Cursor(
+      cursor.done + '/' + cursor.todo[0],
+      cursor.todo.sublist(1),
+    );
+  }
+}
 
 bool isRoot(Path path) => path.isEmpty;
 
-final class Register {
-  const Register(this.name, this.paths);
-
-  final Slug name;
-
-  final ValueSeq<Path> paths;
-
+final class const Register(final Slug name, final ValueSeq<Path> paths) {
   @override
   bool operator ==(Object other) =>
       other is Register && other.name == name && other.paths == paths;
@@ -61,8 +57,15 @@ final class Register {
 
 ValueSeq<Slug> names(Register register) => namesOf(register.paths);
 
-ValueSeq<Slug> namesOf(ValueSeq<Path> paths) => paths.isEmpty
-    ? ValueSeq<String>.empty()
-    : ValueSeq<String>([join(paths[0])]) + namesOf(paths.sublist(1));
+ValueSeq<Slug> namesOf(ValueSeq<Path> paths) {
+  ValueSeq<Slug> acc = .empty();
+  while (true) {
+    if (paths.isEmpty) {
+      return acc;
+    }
+    acc += ValueSeq<String>([join(paths[0])]);
+    paths = paths.sublist(1);
+  }
+}
 
 bool hasRoot(Register register) => register.paths.any((path) => isRoot(path));

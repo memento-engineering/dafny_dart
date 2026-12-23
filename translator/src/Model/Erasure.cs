@@ -13,6 +13,19 @@ public sealed class Erasure {
   /// <summary>Works out which variables the compiled part of <paramref name="body"/> uses.</summary>
   public Erasure(Expression body) => Use(body);
 
+  /// <summary>Reads the body of a function, and whether the function becomes a loop.</summary>
+  public Erasure(Function function) : this(function.Body!) {
+    var calls = Calls(function.Body!, function).ToList();
+    Loop = Loop.Of(function, calls);
+    IsRecursive = Loop == null && calls.Count > 0;
+  }
+
+  /// <summary>The loop that the function becomes, or null.</summary>
+  public Loop? Loop { get; }
+
+  /// <summary>Whether the Dart function calls itself.</summary>
+  public bool IsRecursive { get; }
+
   /// <summary>Whether compiled code reads the variable. A use inside a dropped let does not count.</summary>
   public bool IsUsed(IVariable variable) => used.Contains(variable);
 
@@ -52,17 +65,31 @@ public sealed class Erasure {
     LetExpr => true,
     ITEExpr conditional => !IsPlain(conditional.Thn) || !IsPlain(conditional.Els),
     NestedMatchExpr match => match.Cases.Any(c => NeedsStatements(c.Body)),
-    _ => false,
+    var other => IsStep(other),
   };
 
-  private bool IsPlain(Expression expr) => Strip(expr) is not (LetExpr or ITEExpr or NestedMatchExpr);
+  private bool IsPlain(Expression expr) => Strip(expr) is not (LetExpr or ITEExpr or NestedMatchExpr) and var e && !IsStep(e);
+
+  // A tail call of a loop, alone or with an operand that the loop collects.
+  private bool IsStep(Expression expr) => Loop != null && (Loop.IsCall(expr) || Loop.Split(expr) != null);
+
+  // The calls of a function that are left in the Dart.
+  private IEnumerable<FunctionCallExpr> Calls(Expression expr, Function function) {
+    expr = Strip(expr);
+    var children = expr is LetExpr let
+      ? let.LHSs.Zip(let.RHSs).Where(pair => !IsDropped(pair.First)).Select(pair => pair.Second).Append(let.Body)
+      : CompiledChildren(expr);
+    var below = children.SelectMany(child => Calls(child, function));
+    return expr is FunctionCallExpr call && call.Function == function ? below.Prepend(call) : below;
+  }
 
   /// <summary>Removes parentheses and the sugar that resolution replaced by another expression.</summary>
   public static Expression Unwrap(Expression expr) {
     while (true) {
       var next = expr switch {
         ParensExpression parens => parens.ResolvedExpression ?? parens.E,
-        NameSegment or ExprDotName or ApplySuffix or ChainingExpression =>
+        // An argument that the call left out stands for the default value of its parameter.
+        NameSegment or ExprDotName or ApplySuffix or ChainingExpression or DefaultValueExpression =>
           ((ConcreteSyntaxExpression)expr).ResolvedExpression,
         _ => expr,
       };

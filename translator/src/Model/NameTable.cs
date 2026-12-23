@@ -7,6 +7,7 @@ namespace DafnyDart.Model;
 public sealed class NameTable {
   private readonly Dictionary<Declaration, string> names = [];
   private readonly Dictionary<string, Declaration> topLevel = [];
+  private readonly HashSet<IVariable> closureParameters = [];
 
   /// <summary>
   /// Gives a declaration a name of the library, and returns the declaration that already has that
@@ -24,6 +25,9 @@ public sealed class NameTable {
 
   /// <summary>Records the name of an enum value, which is qualified by its enum wherever it is used.</summary>
   public void AddEnumValue(DatatypeCtor ctor, string name) => names[ctor] = name;
+
+  /// <summary>Records that a variable becomes the parameter of a Dart closure, which has a rule of its own.</summary>
+  public void AddClosureParameter(IVariable variable) => closureParameters.Add(variable);
 
   /// <summary>Whether the library has a top-level declaration of this Dart name.</summary>
   public bool IsTopLevel(string name) => topLevel.ContainsKey(name);
@@ -53,9 +57,18 @@ public sealed class NameTable {
       return "_";
     }
 
-    var name = NameRules.Plain(variable.Name);
-    return IsTopLevel(name) ? name + "_" : name;
+    return Free(closureParameters.Contains(variable)
+      ? NameRules.ClosureParameter(variable.Name)
+      : NameRules.Plain(variable.Name));
   }
+
+  /// <summary>
+  /// The Dart name of the variable in which a loop collects the operands around its recursive calls.
+  /// It follows the rule for a variable that the author named <c>acc</c>.
+  /// </summary>
+  public string Accumulator => Free(NameRules.Plain("acc"));
+
+  private string Free(string name) => IsTopLevel(name) ? name + "_" : name;
 
   /// <summary>Whether the author wrote `_` instead of a name.</summary>
   public static bool IsWildcard(IVariable variable) => variable.Name.StartsWith('_');

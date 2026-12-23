@@ -14,6 +14,7 @@ public sealed class ExpressionChecker {
   private readonly TypeChecker types;
   private readonly Expression body;
   private readonly Erasure erasure;
+  private readonly NameTable names;
   private readonly VariableScope scope;
   private readonly KnownConstructors known;
 
@@ -25,8 +26,9 @@ public sealed class ExpressionChecker {
     this.refused = refused;
     this.types = types;
     body = function.Body!;
-    erasure = new Erasure(body);
-    scope = new VariableScope(function, names, refusals);
+    erasure = new Erasure(function);
+    this.names = names;
+    scope = new VariableScope(function, names, refusals, erasure.Loop is { HasAccumulator: true });
     known = new KnownConstructors(erasure);
   }
 
@@ -66,6 +68,11 @@ public sealed class ExpressionChecker {
       case IdentifierExpr id when !id.Var.IsGhost: break;
       case NegationExpression negation: Visit(negation.E); break;
       case UnaryOpExpr unary: VisitUnary(unary); break;
+      case BinaryExpr when statement && erasure.Loop?.Split(expr) is { } operands:
+        // The operand that leads to the recursive call follows the other one as statements.
+        Visit(operands.Collected);
+        Visit(operands.Tail, statement: true);
+        break;
       case BinaryExpr binary: VisitBinary(binary); break;
       case ConversionExpr conversion: VisitConversion(conversion); break;
       case ITEExpr { IsBindingGuard: false } conditional:
@@ -348,6 +355,10 @@ public sealed class ExpressionChecker {
     Visit(range.Source);
     var mark = scope.Enter();
     if (types.Check(range.Variable.Type, range.Variable.Origin)) {
+      if (!isSet) {
+        names.AddClosureParameter(range.Variable);
+      }
+
       scope.Declare(range.Variable);
       VisitConditions(range.Conditions, comprehension.Term);
     }
@@ -426,7 +437,7 @@ public sealed class ExpressionChecker {
     } else if (statement && erasure.NeedsStatements(match) && !Datatypes.IsAlwaysExhaustive(match.Source.Type)
         && !MatchCoverage.CoversAllAlone(match.Cases[^1].Pat)) {
       Refuse(match, "match in statement position",
-        $"a case has a let or a nested if, and Dart does not see that the cases of a switch statement on '{match.Source.Type}' "
+        $"a case has a let, a nested if or a tail call, and Dart does not see that the cases of a switch statement on '{match.Source.Type}' "
         + "cover every value; let the last case cover all that is left, or move the case bodies into functions");
     }
 

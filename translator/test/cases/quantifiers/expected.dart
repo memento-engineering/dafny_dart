@@ -8,15 +8,14 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-final class Edge {
-  const Edge(this.source, this.target, this.live);
+export 'package:dafny_values/dafny_values.dart'
+    show ValueMap, ValueSeq, ValueSet;
 
-  final String source;
-
-  final String target;
-
-  final bool live;
-
+final class const Edge(
+  final String source,
+  final String target,
+  final bool live,
+) {
   @override
   bool operator ==(Object other) =>
       other is Edge &&

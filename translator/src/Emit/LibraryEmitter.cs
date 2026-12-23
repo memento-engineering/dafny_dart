@@ -3,7 +3,7 @@ using DafnyDart.Model;
 namespace DafnyDart.Emit;
 
 /// <summary>
-/// Writes the Dart library: the header, the library doc comment, the import and the declarations.
+/// Writes the Dart library: the header, the library doc comment, the import, the export and the declarations.
 /// The layout is what <c>dart format</c> leaves alone; line breaks and indentation are its work.
 /// </summary>
 public sealed class LibraryEmitter {
@@ -23,7 +23,7 @@ public sealed class LibraryEmitter {
   /// <summary>Returns the text of the library.</summary>
   public string Emit() {
     var datatypes = new DatatypeEmitter(names, types, docs);
-    var newtypes = new NewtypeEmitter(names, docs);
+    var newtypes = new NewtypeEmitter(names, types, docs);
     var functions = new FunctionEmitter(names, types, docs);
     var declarations = program.Declarations.SelectMany<Declaration, string>(declaration => declaration switch {
       IndDatatypeDecl datatype => datatypes.Emit(datatype),
@@ -43,6 +43,10 @@ public sealed class LibraryEmitter {
 
     if (types.UsesRuntime) {
       parts.Add("import 'package:dafny_values/dafny_values.dart';");
+    }
+
+    if (RuntimeExports.Of(program) is { Count: > 0 } exports) {
+      parts.Add($"export 'package:dafny_values/dafny_values.dart' show {string.Join(", ", exports)};");
     }
 
     parts.AddRange(declarations);

@@ -9,26 +9,24 @@
 /// A shape and its area class.
 library;
 
-extension type Side._(int _value) implements int {
+import 'package:dafny_values/dafny_values.dart';
+
+extension type const Side._(int _value) implements int {
   /// Creates a [Side] from an integer in its range.
   ///
-  /// Throws a [RangeError] unless `0 <= value <= 9007199254740991`.
-  Side(int value)
-    : this._(
-        RangeError.checkValueInInterval(value, 0, 9007199254740991, 'value'),
-      );
+  /// Throws a [RangeError] unless `0 <= value <= 9_007_199_254_740_991`.
+  factory(int value) {
+    if (value >= 0 && value <= 9_007_199_254_740_991) {
+      return Side._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 9_007_199_254_740_991, 'value');
+  }
 }
 
 /// A flat shape.
-sealed class Shape {
-  const Shape();
-}
+sealed class const Shape();
 
-final class Square extends Shape {
-  const Square(this.side);
-
-  final Side side;
-
+final class const Square(final Side side) extends Shape {
   @override
   bool operator ==(Object other) => other is Square && other.side == side;
 
@@ -39,13 +37,7 @@ final class Square extends Shape {
   String toString() => 'Square($side)';
 }
 
-final class Rect extends Shape {
-  const Rect(this.w, this.h);
-
-  final Side w;
-
-  final Side h;
-
+final class const Rect(final Side w, final Side h) extends Shape {
   @override
   bool operator ==(Object other) =>
       other is Rect && other.w == w && other.h == h;
@@ -57,9 +49,7 @@ final class Rect extends Shape {
   String toString() => 'Rect($w, $h)';
 }
 
-final class Empty extends Shape {
-  const Empty();
-
+final class const Empty() extends Shape {
   @override
   bool operator ==(Object other) => other is Empty;
 

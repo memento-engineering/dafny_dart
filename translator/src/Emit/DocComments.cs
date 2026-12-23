@@ -27,8 +27,8 @@ public sealed class DocComments {
 
     text = Reference.Replace(text, match => references.TryGetValue(match.Groups[1].Value, out var dart) ? $"[{dart}]" : match.Value);
     var lines = new StringBuilder();
-    foreach (var line in text.Split('\n')) {
-      lines.Append($"/// {line.TrimEnd()}".TrimEnd()).Append('\n');
+    foreach (var line in DocMarkdown.Lines(text)) {
+      lines.Append($"/// {line}".TrimEnd()).Append('\n');
     }
 
     return lines.ToString();

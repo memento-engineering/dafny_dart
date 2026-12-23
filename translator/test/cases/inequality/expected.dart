@@ -8,15 +8,12 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart'
+    show ValueMap, ValueSeq, ValueSet;
+
 enum Light { red, green }
 
-final class Point {
-  const Point(this.x, this.y);
-
-  final String x;
-
-  final String y;
-
+final class const Point(final String x, final String y) {
   @override
   bool operator ==(Object other) =>
       other is Point && other.x == x && other.y == y;
@@ -28,13 +25,9 @@ final class Point {
   String toString() => 'Point($x, $y)';
 }
 
-sealed class Shape {
-  const Shape();
-}
+sealed class const Shape();
 
-final class Dot extends Shape {
-  const Dot();
-
+final class const Dot() extends Shape {
   @override
   bool operator ==(Object other) => other is Dot;
 
@@ -45,13 +38,7 @@ final class Dot extends Shape {
   String toString() => 'Dot()';
 }
 
-final class Line extends Shape {
-  const Line(this.from, this.to);
-
-  final Point from;
-
-  final Point to;
-
+final class const Line(final Point from, final Point to) extends Shape {
   @override
   bool operator ==(Object other) =>
       other is Line && other.from == from && other.to == to;
@@ -78,4 +65,4 @@ bool tuples((String, Light) a, (String, Light) b) => a != b;
 bool integers(BigInt a, BigInt b) => a != b;
 
 bool neither(Light light, ValueSeq<String> a, ValueSeq<String> b) =>
-    !(light == Light.red) && !(a == b);
+    !(light == .red) && !(a == b);

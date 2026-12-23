@@ -8,6 +8,8 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
+export 'package:dafny_values/dafny_values.dart' show ValueSeq, ValueSet;
+
 (bool, String) swap((String, bool) pair) => (pair.$2, pair.$1);
 
 String third((String, bool, String) triple) => triple.$3;
@@ -28,13 +30,15 @@ String head(ValueSeq<String> names) {
 bool same((String, bool) a, (String, bool) b) => a == b;
 
 String lookup(ValueSeq<(String, String)> pairs, String key) {
-  if (pairs.isEmpty) {
-    return '';
+  while (true) {
+    if (pairs.isEmpty) {
+      return '';
+    }
+    if (pairs[0].$1 == key) {
+      return pairs[0].$2;
+    }
+    pairs = pairs.sublist(1);
   }
-  if (pairs[0].$1 == key) {
-    return pairs[0].$2;
-  }
-  return lookup(pairs.sublist(1), key);
 }
 
 String classify((bool, bool) pair) => switch (pair) {

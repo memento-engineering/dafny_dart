@@ -6,13 +6,9 @@
 //
 // ignore_for_file: prefer_interpolation_to_compose_strings
 
-sealed class Origin {
-  const Origin();
-}
+sealed class const Origin();
 
-final class Typed extends Origin {
-  const Typed();
-
+final class const Typed() extends Origin {
   @override
   bool operator ==(Object other) => other is Typed;
 
@@ -23,11 +19,7 @@ final class Typed extends Origin {
   String toString() => 'Typed()';
 }
 
-final class Read extends Origin {
-  const Read(this.line);
-
-  final BigInt line;
-
+final class const Read(final BigInt line) extends Origin {
   @override
   bool operator ==(Object other) => other is Read && other.line == line;
 
@@ -38,13 +30,7 @@ final class Read extends Origin {
   String toString() => 'Read($line)';
 }
 
-final class Tagged {
-  const Tagged(this.name, this.live);
-
-  final String name;
-
-  final bool live;
-
+final class const Tagged(final String name, final bool live) {
   @override
   bool operator ==(Object other) =>
       other is Tagged && other.name == name && other.live == live;
@@ -64,6 +50,6 @@ String show(Tagged tagged) => switch (tagged) {
 };
 
 bool isSet(Mark mark) => switch (mark) {
-  Mark.set_ => true,
-  Mark.clear => false,
+  .set_ => true,
+  .clear => false,
 };

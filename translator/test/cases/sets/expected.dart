@@ -8,7 +8,9 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-ValueSet<String> nothing() => ValueSet<String>.empty();
+export 'package:dafny_values/dafny_values.dart' show ValueSet;
+
+ValueSet<String> nothing() => .empty();
 
 ValueSet<String> both(String a, String b) => ValueSet<String>([a, b]);
 

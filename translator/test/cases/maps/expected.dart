@@ -8,13 +8,10 @@
 
 import 'package:dafny_values/dafny_values.dart';
 
-final class Key {
-  const Key(this.scope, this.name);
+export 'package:dafny_values/dafny_values.dart'
+    show ValueMap, ValueSeq, ValueSet;
 
-  final String scope;
-
-  final String name;
-
+final class const Key(final String scope, final String name) {
   @override
   bool operator ==(Object other) =>
       other is Key && other.scope == scope && other.name == name;
@@ -26,7 +23,7 @@ final class Key {
   String toString() => 'Key($scope, $name)';
 }
 
-ValueMap<String, String> nothing() => ValueMap<String, String>.empty();
+ValueMap<String, String> nothing() => .empty();
 
 ValueMap<String, String> one(String key, String value) =>
     ValueMap<String, String>({key: value});
@@ -64,9 +61,14 @@ String byPath(
 ValueMap<String, bool> mark(
   ValueSeq<String> names,
   ValueMap<String, bool> seen,
-) => names.isEmpty
-    ? seen
-    : mark(
-        names.sublist(1),
-        seen.withEntry(names[0], seen.containsKey(names[0])),
-      );
+) {
+  while (true) {
+    if (names.isEmpty) {
+      return seen;
+    }
+    (names, seen) = (
+      names.sublist(1),
+      seen.withEntry(names[0], seen.containsKey(names[0])),
+    );
+  }
+}

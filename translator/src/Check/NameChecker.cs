@@ -90,7 +90,7 @@ public sealed class NameChecker {
     }
   }
 
-  private const string NoTypeName = "a Dart type cannot have this name; rename it, with a capital first letter";
+  private const string NoTypeName = "no type of the Dart library can have this name; rename it, with a capital first letter";
 
   private static string TopLevelName(string name, bool isPublic) => NameRules.Plain(isPublic ? name : "_" + name);
 

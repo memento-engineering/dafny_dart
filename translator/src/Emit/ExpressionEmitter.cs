@@ -11,6 +11,8 @@ public sealed partial class ExpressionEmitter {
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly Erasure erasure;
+  private bool inFull;
+  private bool inConstant;
 
   /// <summary>Creates the emitter for the body that <paramref name="erasure"/> was made for.</summary>
   public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure) {
@@ -20,7 +22,14 @@ public sealed partial class ExpressionEmitter {
   }
 
   /// <summary>The Dart whose value is the value of the Dafny expression, in the Dart type of its type.</summary>
-  public DartExpr Value(Expression expr) {
+  public DartExpr Value(Expression expr) => Value(expr, place: null);
+
+  /// <summary>
+  /// The same for an expression that stands where Dart knows the type already, such as an argument.
+  /// There an enum value and an empty collection of the type <paramref name="place"/> are written
+  /// short; see "Dot shorthands" in docs/subset.md.
+  /// </summary>
+  public DartExpr Value(Expression expr, Type? place) {
     expr = erasure.Strip(expr);
     return Arithmetic(expr) ?? expr switch {
       StringLiteralExpr literal => DartExpr.Primary(StringLiteral.Of(literal)),
@@ -29,12 +38,12 @@ public sealed partial class ExpressionEmitter {
       UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.BoolNot } not => Not(not.E),
       BinaryExpr binary => Binary(binary),
       ITEExpr conditional =>
-        DartExpr.Conditional(Value(conditional.Test), Value(conditional.Thn), Value(conditional.Els)),
-      NestedMatchExpr match => Switch(match),
+        DartExpr.Conditional(Value(conditional.Test), Value(conditional.Thn, place), Value(conditional.Els, place)),
+      NestedMatchExpr match => Switch(match, place),
       FunctionCallExpr call => Call(call),
-      DatatypeValue value => Construct(value),
+      DatatypeValue value => Construct(value, place),
       MemberSelectExpr select => Member(select),
-      SeqDisplayExpr or SetDisplayExpr or MapDisplayExpr => Display(expr),
+      SeqDisplayExpr or SetDisplayExpr or MapDisplayExpr => Display(expr, place),
       SeqSelectExpr select => Select(select),
       SeqUpdateExpr update => Update(update),
       QuantifierExpr quantifier => Quantifier(quantifier),
@@ -42,6 +51,31 @@ public sealed partial class ExpressionEmitter {
       _ => throw Unsupported(expr),
     };
   }
+
+  /// <summary>The new value of a parameter in a tail call, where nothing is written short.</summary>
+  public DartExpr NewValue(Expression expr) {
+    inFull = true;
+    var value = Value(expr);
+    inFull = false;
+    return value;
+  }
+
+  /// <summary>The default value of a parameter: a Dart constant, as <see cref="Constants"/> accepts it.</summary>
+  public string Default(Expression expr, Type place) {
+    expr = erasure.Strip(expr);
+    inConstant = true;
+    var value = Value(expr, place).Text;
+    inConstant = false;
+    // One `const` in front makes everything inside it constant.
+    var isCall = TypeFacts.Newtype(expr.Type) != null
+      || expr is DatatypeValue { Ctor: { } ctor } && Datatypes.ShapeOf(ctor.EnclosingDatatype!) != DatatypeShape.Enum;
+    return isCall ? $"const {value}" : value;
+  }
+
+  private string EnumValue(DatatypeCtor ctor, Type? place) =>
+    !inFull && place?.NormalizeExpand() is UserDefinedType { ResolvedClass: { } type } && type == ctor.EnclosingDatatype
+      ? $".{names.Of(ctor)}"
+      : names.Qualified(ctor);
 
   /// <summary>
   /// The Dart for the negation of a Dafny expression. Negating a negation, a length test or a
@@ -92,29 +126,32 @@ public sealed partial class ExpressionEmitter {
 
   private DartExpr Call(FunctionCallExpr call) =>
     DartExpr.Primary($"{names.Of(call.Function)}{types.DerivedArguments(call.TypeApplication_JustFunction)}"
-      + $"({Arguments(Erasure.CompiledArguments(call.Function.Ins, call.Args))})");
+      + $"({Arguments(call.Function.Ins, call.Args, names.Local)})");
 
   private string Arguments(IEnumerable<Expression> arguments) => DartExpr.List(arguments.Select(Value));
 
-  private DartExpr Construct(DatatypeValue value) {
+  // The arguments of a generated function or constructor. Its declaration gives each place its type; a
+  // parameter that is declared with a type parameter gives none.
+  private string Arguments(List<Formal> formals, List<Expression> arguments, System.Func<Formal, string> nameOf) =>
+    DartExpr.Arguments(formals.Zip(arguments).Where(pair => !pair.First.IsGhost)
+      .Select(pair => (pair.First.IsNameOnly ? nameOf(pair.First) : null, Value(pair.Second, pair.First.Type))));
+
+  private DartExpr Construct(DatatypeValue value, Type? place) {
     var ctor = value.Ctor!;
     var datatype = ctor.EnclosingDatatype!;
-    var arguments = Erasure.CompiledArguments(ctor.Formals, value.Arguments).ToList();
     if (datatype is TupleTypeDecl) {
-      return DartExpr.Primary($"({Arguments(arguments)})");
+      return DartExpr.Primary($"({Arguments(Erasure.CompiledArguments(ctor.Formals, value.Arguments))})");
     }
 
     var shape = Datatypes.ShapeOf(datatype);
     if (shape == DatatypeShape.Enum) {
-      return DartExpr.Primary(names.Qualified(ctor));
+      return DartExpr.Primary(EnumValue(ctor, place));
     }
 
-    var typeArguments = value.Type.NormalizeExpand().TypeArgs;
-    var parameters = new HashSet<TypeParameter>();
-    typeArguments.ForEach(t => t.AddFreeTypeParameters(parameters));
-    var isConst = arguments.Count == 0 && parameters.Count == 0;
+    var arguments = Arguments(ctor.Formals, value.Arguments, NameTable.Field);
+    var isConst = arguments == "" && !inConstant && Constants.IsClosed(value.Type);
     var name = names.Of(shape == DatatypeShape.Record ? datatype : ctor);
-    return DartExpr.Primary($"{(isConst ? "const " : "")}{name}{types.DerivedArguments(typeArguments)}({Arguments(arguments)})");
+    return DartExpr.Primary($"{(isConst ? "const " : "")}{name}{types.DerivedArguments(value.Type.NormalizeExpand().TypeArgs)}({arguments})");
   }
 
   private DartExpr Member(MemberSelectExpr select) {
@@ -137,7 +174,7 @@ public sealed partial class ExpressionEmitter {
     var ctor = Datatypes.TestedBy(select);
     switch (Datatypes.ShapeOf(ctor.EnclosingDatatype!)) {
       case DatatypeShape.Enum:
-        return DartExpr.Binary(Value(select.Obj), negated ? "!=" : "==", DartExpr.Primary(names.Qualified(ctor)),
+        return DartExpr.Binary(Value(select.Obj), negated ? "!=" : "==", DartExpr.Primary(EnumValue(ctor, select.Obj.Type)),
           Emit.Binding.Equality);
       case DatatypeShape.Record:
         return DartExpr.Primary(negated ? "false" : "true");
@@ -147,8 +184,8 @@ public sealed partial class ExpressionEmitter {
     }
   }
 
-  private DartExpr Switch(NestedMatchExpr match) {
-    var cases = match.Cases.Select(c => $"{Pattern(c.Pat, match.Source.Type)} => {Value(c.Body).Text}, ");
+  private DartExpr Switch(NestedMatchExpr match, Type? place) {
+    var cases = match.Cases.Select(c => $"{Pattern(c.Pat, match.Source.Type)} => {Value(c.Body, place).Text}, ");
     return DartExpr.Primary($"switch ({Value(match.Source).Text}) {{ {string.Concat(cases)}}}");
   }
 }

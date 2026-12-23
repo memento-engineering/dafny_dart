@@ -4,6 +4,7 @@ import 'package:test/test.dart';
 import '../cases/integers_big/expected.dart' as big;
 import '../cases/integers_bounded/expected.dart' as bounded;
 import '../cases/lengths/expected.dart' as lengths;
+import '../cases/newtype_ranges/expected.dart' as ranges;
 
 /// The largest integer that is exact on every Dart platform: 2^53 - 1.
 const maxSafe = 9007199254740991;
@@ -28,6 +29,22 @@ void main() {
       expect(() => bounded.Cents(maxSafe + 1), throwsRangeError);
       expect(() => bounded.Cents(-maxSafe - 1), throwsRangeError);
     });
+
+    test('takes no NaN and no infinity, which an overflow makes of an int on '
+        'JavaScript', () {
+      var infinity = int.parse('1');
+      for (var i = 0; i < 1100; i++) {
+        infinity *= 2;
+      }
+      final nan = infinity - infinity;
+      expect([infinity, nan].toString(), '[Infinity, NaN]');
+      for (final value in [nan, infinity, -infinity]) {
+        expect(() => bounded.Rate(value), throwsRangeError);
+        expect(() => bounded.Cents(value), throwsRangeError);
+        // A range without a zero.
+        expect(() => ranges.Closed(value), throwsRangeError);
+      }
+    }, testOn: 'js');
 
     test('does literals, negation, comparison and multiplication', () {
       expect(bounded.nothing(), 0);
