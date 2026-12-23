@@ -190,5 +190,24 @@ void main() {
       final Object dartMap = {1: 2, 3: 4};
       expect(a == dartMap, isFalse);
     });
+
+    test('hashes both the keys and the values', () {
+      final hash = ValueMap<String, int>({'a': 1, 'b': 2}).hashCode;
+      expect(ValueMap<String, int>({'a': 1, 'b': 3}).hashCode, isNot(hash));
+      expect(ValueMap<String, int>({'a': 1, 'c': 2}).hashCode, isNot(hash));
+    });
+  });
+
+  test('a lookup of a missing key names the key', () {
+    final map = ValueMap<String, int>({'a': 1});
+    expect(
+      () => map['b'],
+      throwsA(
+        isA<ArgumentError>()
+            .having((error) => error.invalidValue, 'invalidValue', 'b')
+            .having((error) => error.name, 'name', 'key')
+            .having((error) => error.message, 'message', isNotNull),
+      ),
+    );
   });
 }

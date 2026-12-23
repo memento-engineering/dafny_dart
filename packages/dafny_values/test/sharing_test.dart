@@ -739,6 +739,28 @@ void main() {
     }
   });
 
+  // The cost the README states. A sequence that copied on each step would
+  // move twenty thousand million elements here, which takes minutes. The loop
+  // stops as soon as it is over its time, so that such a fault fails fast.
+  test('a loop that appends, or prepends, does not copy each time', () {
+    const steps = 200000;
+    const allowed = Duration(seconds: 5);
+    final watch = Stopwatch()..start();
+    var appended = ValueSeq<int>([0]);
+    var prepended = ValueSeq<int>([0]);
+    for (var i = 1; i <= steps; i++) {
+      appended = appended + ValueSeq<int>([i]);
+      prepended = ValueSeq<int>([i]) + prepended;
+      if (i % 1000 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(appended.length, steps + 1);
+    expect(appended.last, steps);
+    expect(prepended.first, steps);
+    expect(prepended.last, 0);
+  });
+
   test(
     'a stack overflow while a collection grows does no harm',
     () {
