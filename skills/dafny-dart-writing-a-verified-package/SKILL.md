@@ -1,0 +1,170 @@
+---
+name: dafny-dart-writing-a-verified-package
+description: >-
+  Use when writing or changing Dafny that dafny_dart translates to Dart - creating a verified
+  package, adding a function or rule to one, fixing a failed proof, or handling a "Dart backend:
+  unsupported" refusal. Covers the accepted subset, the rules a Dart-callable function must meet,
+  the commands, and what never to do to make a proof pass.
+---
+
+# Writing a verified package
+
+A verified package is an ordinary Dart package whose logic is written and proven in Dafny. The
+translator, dafny_dart, writes the proven code out as Dart. You write Dafny; you never write or
+edit the generated Dart.
+
+Decide first whether the logic should be verified at all: see
+`dafny-dart-deciding-what-to-verify`.
+
+## Where things are
+
+The translator runs from a checkout of the dafny_dart repository. Call its root `$DAFNY_DART`.
+
+```
+$DAFNY_DART/tool/bootstrap.sh     # once: Dafny 4.11.0 and .NET 8 into $DAFNY_DART/.tools/
+$DAFNY_DART/tool/build.sh         # once, and after the translator changes
+$DAFNY_DART/tool/translate.sh <in.dfy> <out-stem>    # proves, then writes <out-stem>.dart
+$DAFNY_DART/docs/subset.md        # the full reference: every construct and every refusal
+```
+
+Dafny and .NET are not on the PATH. To run Dafny alone, use bash:
+`bash -c '. $DAFNY_DART/tool/env.sh && dafny verify spec/rules.dfy'`.
+
+A package looks like this. `examples/histories` in the checkout is a complete small one.
+
+```
+my_rules/
+  pubspec.yaml             depends on dafny_values
+  spec/my_rules.dfy        the source: code, rules and proofs
+  lib/my_rules.dart        export 'src/my_rules.g.dart';
+  lib/src/my_rules.g.dart  generated; never edited by hand
+  test/                    a few examples
+```
+
+## The loop
+
+1. Write the code as Dafny functions over datatypes.
+2. State each rule as a `lemma`.
+3. Run `translate.sh spec/my_rules.dfy lib/src/my_rules.g`. It proves first and writes nothing
+   if a proof fails or a construct is refused. The output directory must exist.
+4. Run `dart analyze` and `dart test` in the package.
+5. Commit the `.dfy` and the `.g.dart` together.
+
+## Rules that are not negotiable
+
+- **Never weaken a rule to make it pass.** If a lemma will not prove, the code is wrong, the
+  rule is wrong, or the proof needs help. Fix the code or add proof steps. Changing what a lemma
+  claims, adding a `requires` to it, or deleting it changes what the user was promised: stop and
+  ask them.
+- **Never leave a hole.** No `assume`, no `{:axiom}`, no lemma or ghost function without a body,
+  no `--allow-warnings`, no `--no-verify`. The translator refuses all of them.
+- **Never edit a `.g.dart` file.** Change the Dafny and translate again. CI regenerates the file
+  and fails on any difference.
+- **Tell the user what was proven.** List the lemmas in plain words when you finish. The user
+  has to read the rules and agree that they are the right ones.
+
+## Writing Dafny the translator accepts
+
+Ghost code (lemmas, ghost functions, `requires`, `ensures`, `decreases`, asserts) may use any
+Dafny. The limits below apply to the code that runs.
+
+**Use**
+
+- `datatype`, including generic and recursive ones. Name every constructor field.
+- `function` and `predicate` with expression bodies: `if`, `match`, calls, recursion.
+- `var x := e;` at the start of a function body, a branch or a match case.
+- `seq`, `set`, `map` and tuples, with the operations in the table below.
+- `string` as an opaque value: literals, `==`, `!=`, `+`, and literals as match patterns.
+- Bounded integers: `newtype Cents = x: int | 0 <= x < 1_000_000`. The bounds are literals
+  within ±9007199254740991. They become a Dart `int`.
+- `forall x <- c :: P`, `exists x <- c :: P` and `set x <- c | P :: f(x)`, with one variable
+  drawn from a sequence, set or map.
+- Doc comments, `/** ... */`, on every public datatype and function. They become `///` comments
+  for the Dart reader, so write them for that reader and use `[name]` links.
+
+**Do not use** (each is refused)
+
+| Instead of | Write |
+|---|---|
+| a `method`, a loop, a `function by method` | a recursive `function` |
+| a `class`, `trait`, array or anything mutable | a `datatype` and functions that return new values |
+| a lambda or a function-typed parameter | a named function, or a datatype saying which case is wanted |
+| `real` | whole units in a bounded integer |
+| `\|s\|`, `s[i]`, slices or `<` on a `string` | parse in Dart and pass the parsed value in |
+| plain `int` where a size is known | a bounded `newtype`; plain `int` and `nat` are a slow Dart `BigInt` |
+| `forall i :: 0 <= i < \|s\| ==> P(s[i])` | `forall x <- s :: P(x)` |
+| a `const` | a function without parameters |
+| `d.(field := v)` | construct the value again |
+| `.field` on a field only some constructors have | `match` |
+| `:\|`, `{:extern}`, nested modules, subset types | not available; restructure |
+
+**Collections**
+
+| Type | Accepted |
+|---|---|
+| `seq<T>` | `[]`, `[a, b]`, `\|s\|`, `s[i]`, `s[i..]`, `s[..j]`, `s[i..j]`, `+`, `in`, `==` |
+| `set<T>` | `{}`, `{a, b}`, `in`, `+`, `*`, `-`, `<=`, `\|s\|`, `==` |
+| `map<K, V>` | `map[]`, `map[k := v]`, `m[k]`, `k in m`, `m[k := v]`, `m.Keys`, `\|m\|`, `==` |
+
+## Functions Dart can call
+
+Hand-written Dart that calls the package is not proven, so the translator makes sure it cannot
+break the proof.
+
+- **What is public.** A module without an `export` makes everything public. Give the module a
+  default export set to choose: `export provides Start, Undo reveals History`. Everything else
+  gets a leading `_` in Dart and stays inside the library.
+- **A public function must be total.** No `requires`, and no parameter whose type contains
+  `nat`. Give an answer for every input: return the value unchanged, an `Option`, or a result
+  datatype that names the failure. Dafny has no exceptions here; failures are values.
+- **Private helpers may have `requires`.** Every caller is proven Dafny.
+
+```dafny
+module Names {
+  export provides HeadOr
+
+  /** The first of [names], or [fallback] when there are none. */
+  function HeadOr(names: seq<string>, fallback: string): string {
+    if |names| == 0 then fallback else Head(names)
+  }
+
+  function Head(names: seq<string>): string
+    requires |names| > 0
+  { names[0] }
+}
+```
+
+## Stating rules
+
+- Write each rule as a `lemma` whose `ensures` says what must hold. Keep it free of how the code
+  works, so that a person can judge the rule without reading the code.
+- Use a `ghost function` or `ghost predicate` for vocabulary the rules need.
+- Start with an empty body, `{}`. Dafny proves many rules alone. When it cannot, add steps:
+  `assert` an intermediate fact, call another lemma, or prove by induction with a recursive call.
+- A rule about a private function goes in a lemma, not in an `ensures` on an exported function,
+  because an export set may only mention what it exports.
+
+## When something fails
+
+**A proof fails.** Dafny prints the postcondition it could not prove. Decide which is wrong:
+the code, the rule, or the proof. Check the code against the rule by hand on a small input
+first. A failed proof has usually found a real bug.
+
+**The translator refuses.** The message is
+`file(line,col): Error: Dart backend: unsupported <construct>: <reason>`, and the reason says
+what to write instead when there is something. Rewrite inside the subset using the table above.
+`$DAFNY_DART/docs/subset.md` lists every refusal under "Refusals" and constructs that are
+planned but not yet accepted under "Deferred". If the logic cannot be expressed in the subset,
+keep that part in hand-written Dart and say so.
+
+**`dart analyze` complains about generated code.** Do not fix the Dart. A private function that
+nothing uses should be `ghost`. Anything else is the translator's to fix: report it.
+
+## Finishing
+
+- Keep a few example tests that call the generated API. Do not test what a lemma already proves.
+- Ship a skill with the package so that agents of the people who use it call it correctly:
+  `dart run skills@ create` in the package, then describe its API and its rules. See
+  `examples/histories/skills` for one.
+- Report to the user: the rules proven, in plain words; what stayed in Dart; anything refused
+  and how you worked around it.

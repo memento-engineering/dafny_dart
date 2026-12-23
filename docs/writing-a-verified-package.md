@@ -272,6 +272,10 @@ dependencies:
     path: ../../packages/dafny_values
 ```
 
+Add a skill, so that the coding agents of people who use the package call it correctly. It
+lives in `skills/histories-undo-history/SKILL.md` and lists the API and the proven rules.
+[Teaching your agent](agents.md) explains how it reaches them.
+
 Commit the generated file with its source. To change the package, change the Dafny and translate
 again. CI does the same and fails if the committed Dart differs from what the Dafny produces.
 

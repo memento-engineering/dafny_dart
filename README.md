@@ -132,6 +132,17 @@ hand: change the Dafny and translate again.
 [Writing a verified package](docs/writing-a-verified-package.md) goes from an empty file to a
 package an app can call.
 
+## Working with an agent
+
+The packages ship agent skills, so a coding agent knows how to call verified code and how to
+write it. In an app that depends on a verified package:
+
+```sh
+dart run skills@ get
+```
+
+[Teaching your agent](docs/agents.md) lists the skills and how to add the authoring ones.
+
 ## In this repository
 
 | | |
@@ -140,5 +151,6 @@ package an app can call.
 | [`packages/dafny_values`](packages/dafny_values) | the value types generated code imports |
 | [`examples/histories`](examples/histories) | a small proven package, built step by step in [the guide](docs/writing-a-verified-package.md) |
 | [`examples/decisions_graph`](examples/decisions_graph) | the first real one: the citation graph of a decision register |
+| [`skills/`](skills) | agent skills for deciding what to verify and writing a verified package |
 | `translator/` | the translator, a Dafny plugin written in C# |
 | `tool/` | setup, build and translate scripts |
