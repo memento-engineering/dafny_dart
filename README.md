@@ -155,3 +155,7 @@ dart run skills@ get
 | [`skills/`](skills) | agent skills for deciding what to verify and writing a verified package |
 | `translator/` | the translator, a Dafny plugin written in C# |
 | `tool/` | setup, build and translate scripts |
+
+## License
+
+MIT. See [LICENSE](LICENSE).

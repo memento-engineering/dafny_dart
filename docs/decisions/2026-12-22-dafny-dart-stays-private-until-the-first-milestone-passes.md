@@ -14,7 +14,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - dafny-dart-is-public-under-the-mit-license
   bead: "dfd-2o2"
   legacy-id: null
 ---

@@ -43,7 +43,7 @@ Use the toolchain in `.tools/`, never a system Dart, Dafny or .NET: always go th
   a difference. Never edit a generated file by hand.
 - **Readable output.** Sealed classes for datatypes, `switch` for `match`, Dafny doc comments
   carried over. A person must accept the Dart in review.
-- **This repository will be public.** grid is private: keep its rules, names and details out of
+- **This repository is public.** grid is private: keep its rules, names and details out of
   code, tests, examples and commit messages here.
 - Dart follows the memento house set, on Dart 3.14.5 with packages that require `^3.13.0`:
   exhaustive `switch` expressions, fakes not mocks, doc comments on public API, no `print` in lib
