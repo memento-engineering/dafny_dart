@@ -4,5 +4,5 @@ export DAFNY_DART_ROOT="$_dd_root"
 export DOTNET_ROOT="$_dd_root/.tools/dotnet"
 export DOTNET_CLI_TELEMETRY_OPTOUT=1
 export DOTNET_NOLOGO=1
-export PATH="$_dd_root/.tools/dotnet:$_dd_root/.tools/dafny:$PATH"
+export PATH="$_dd_root/.tools/dart-sdk/bin:$_dd_root/.tools/dotnet:$_dd_root/.tools/dafny:$PATH"
 unset _dd_root

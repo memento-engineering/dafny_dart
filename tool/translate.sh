@@ -5,6 +5,9 @@
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 input="$1"; stem="$2"; shift 2
+# The format of all generated Dart, golden cases included. It is stated here only.
+language_version=3.14
+page_width=80
 # A project file could bring options of its own, --no-verify among them.
 case "$input" in
   *.dfy) ;;
@@ -24,5 +27,5 @@ dafny build -t:dart "$input" --plugin "$DAFNY_DART_ROOT/translator/bin/DafnyDart
   --verify-included-files --enforce-determinism --output "$work/library" "$@"
 
 # Through stdin, so that no analysis_options.yaml near the output can change the format.
-dart format --language-version=3.11 --page-width=80 <"$work/library.dart" >"$work/formatted.dart"
+dart format --language-version="$language_version" --page-width="$page_width" <"$work/library.dart" >"$work/formatted.dart"
 mv "$work/formatted.dart" "$dart_file"

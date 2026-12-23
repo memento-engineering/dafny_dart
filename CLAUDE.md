@@ -20,13 +20,14 @@ trusted, not proved. It is tested here, once.
 ## Commands
 
 ```sh
-tool/bootstrap.sh                     # once: Dafny 4.11.0 and the .NET 8 SDK into .tools/ (gitignored)
+tool/bootstrap.sh                     # once: Dafny 4.11.0, the .NET 8 SDK and Dart 3.14.5 into .tools/ (gitignored)
 tool/build.sh                         # build translator/bin/DafnyDart.dll
 tool/translate.sh in.dfy out/stem     # verify, then write out/stem.dart (the directory must exist)
-. tool/env.sh && dafny verify in.dfy  # the pinned dafny and dotnet on PATH
+. tool/env.sh && dafny verify in.dfy  # the pinned dafny, dotnet and dart on PATH (bash only)
 ```
 
-Dafny and .NET are not installed system-wide. Always go through `tool/` or `tool/env.sh`.
+Use the toolchain in `.tools/`, never a system Dart, Dafny or .NET: always go through `tool/` or
+`tool/env.sh`.
 
 ## Rules
 
@@ -44,8 +45,9 @@ Dafny and .NET are not installed system-wide. Always go through `tool/` or `tool
   carried over. A person must accept the Dart in review.
 - **This repository will be public.** grid is private: keep its rules, names and details out of
   code, tests, examples and commit messages here.
-- Dart follows the memento house set: Dart `^3.11`, exhaustive `switch` expressions, fakes not
-  mocks, doc comments on public API, no `print` in lib code.
+- Dart follows the memento house set, on Dart 3.14.5 with packages that require `^3.13.0`:
+  exhaustive `switch` expressions, fakes not mocks, doc comments on public API, no `print` in lib
+  code.
 
 # Project Instructions for AI Agents
 

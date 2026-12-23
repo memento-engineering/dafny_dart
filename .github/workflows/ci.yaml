@@ -27,28 +27,27 @@ jobs:
         with:
           persist-credentials: false
 
-      # An exact version: the golden cases and the generated files are in `dart format` form, and
-      # the format can change between SDK versions. Raise it together with those files.
-      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
-        with:
-          sdk: 3.12.2
-
       # The behaviour tests also run as JavaScript.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
 
-      - name: Cache Dafny and the .NET SDK
+      - name: Cache Dafny, the .NET SDK and the Dart SDK
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             .tools/dafny
             .tools/dotnet
+            .tools/dart-sdk
           key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tool/bootstrap.sh') }}
 
       - name: Bootstrap the toolchain
         run: tool/bootstrap.sh
+
+      # For the steps that call `dart` themselves. tool/bootstrap.sh pins its version.
+      - name: Put the bootstrapped Dart on PATH
+        run: echo "$PWD/.tools/dart-sdk/bin" >>"$GITHUB_PATH"
 
       - name: Golden cases and behaviour tests
         run: tool/test.sh
