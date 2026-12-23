@@ -98,14 +98,3 @@ jobs:
             echo "failed: ${failed[*]}"
             exit 1
           fi
-
-      # The runtime library is hand-written and trusted, not proved, so its tests are all that
-      # stands behind it. butcher changes the source in small ways and counts the changes the
-      # tests catch. Some survivors change nothing a caller can observe, which is why the
-      # threshold is not 100.
-      - name: Mutation-test the runtime library
-        working-directory: packages/dafny_values
-        run: |
-          dart pub global activate butcher 0.3.0
-          dart pub global run butcher --threshold 85 --max-timeouts 0 \
-            --output "$RUNNER_TEMP/mutation-report.json" .

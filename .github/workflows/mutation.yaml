@@ -1,0 +1,66 @@
+# Holds the repository to the decision "CI mutation-tests dafny_values with butcher and fails below
+# 85%" (docs/decisions/). The runtime library is hand-written and trusted, not proved, so its tests
+# are all that stands behind it. butcher changes the source in small ways and counts the changes
+# the tests catch. Some survivors change nothing a caller can observe, which is why the threshold
+# is not 100.
+#
+# The run takes several minutes, so it has a workflow of its own and runs only when the library,
+# its tests or this check change.
+name: mutation
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/dafny_values/**
+      - tool/bootstrap.sh
+      - .github/workflows/mutation.yaml
+  pull_request:
+    paths:
+      - packages/dafny_values/**
+      - tool/bootstrap.sh
+      - .github/workflows/mutation.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dafny_values:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Spelled out so that pipefail is on.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The same cache as the ci workflow: tool/bootstrap.sh pins the Dart version.
+      - name: Cache Dafny, the .NET SDK and the Dart SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .tools/dafny
+            .tools/dotnet
+            .tools/dart-sdk
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tool/bootstrap.sh') }}
+
+      - name: Bootstrap the toolchain
+        run: tool/bootstrap.sh
+
+      - name: Put the bootstrapped Dart on PATH
+        run: echo "$PWD/.tools/dart-sdk/bin" >>"$GITHUB_PATH"
+
+      - name: Mutation-test the runtime library
+        working-directory: packages/dafny_values
+        run: |
+          dart pub get
+          dart pub global activate butcher 0.3.0
+          dart pub global run butcher --threshold 85 --max-timeouts 0 --jobs "$(nproc)" \
+            --output "$RUNNER_TEMP/mutation-report.json" .
