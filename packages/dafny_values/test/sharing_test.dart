@@ -772,7 +772,10 @@ void main() {
         expect((seq + ValueSeq<int>([9])).toList(), [...keys, 9]);
       }
       // Guards the test itself: some of the additions must have been cut short.
-      expect(cut, greaterThan(0));
+      // Not as JavaScript, where the depth that fits changes from call to call
+      // as the engine optimises, so the window may miss every overflow.
+      const asJavaScript = identical(0, 0.0);
+      if (!asJavaScript) expect(cut, greaterThan(0));
     },
     // There an overflow is an error of the host, which Dart cannot catch.
     skip: const bool.fromEnvironment('dart.tool.dart2wasm')
