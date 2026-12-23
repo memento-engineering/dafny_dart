@@ -1,0 +1,101 @@
+# Holds the repository to the decision "Generated Dart is committed, and CI fails when
+# regeneration differs" (docs/decisions/).
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        # Spelled out so that pipefail is on.
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # An exact version: the golden cases and the generated files are in `dart format` form, and
+      # the format can change between SDK versions. Raise it together with those files.
+      - uses: dart-lang/setup-dart@cee4e449d4fea02e63936d7de06aebedcd436e91 # v1.9.0
+        with:
+          sdk: 3.12.2
+
+      # The behaviour tests also run as JavaScript.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: Cache Dafny and the .NET SDK
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            .tools/dafny
+            .tools/dotnet
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tool/bootstrap.sh') }}
+
+      - name: Bootstrap the toolchain
+        run: tool/bootstrap.sh
+
+      - name: Golden cases and behaviour tests
+        run: tool/test.sh
+
+      - name: Regenerate the committed Dart
+        run: tool/generate.sh
+
+      - name: Fail if regeneration differs from the commit
+        run: |
+          status=0
+          git diff --exit-code || status=1
+          # `git diff` does not see a file that was never committed.
+          untracked="$(git ls-files --others --exclude-standard)"
+          if [ -n "$untracked" ]; then
+            echo "not committed:"
+            while IFS= read -r file; do
+              echo "$file"
+              git diff --no-index -- /dev/null "$file" || true
+            done <<<"$untracked"
+            status=1
+          fi
+          exit "$status"
+
+      - name: Analyze, format and test the packages
+        run: |
+          failed=()
+          for pubspec in packages/dafny_values/pubspec.yaml examples/*/pubspec.yaml; do
+            package="$(dirname "$pubspec")"
+            echo "::group::$package"
+            (
+              cd "$package" || exit 1
+              status=0
+              dart pub get || exit 1
+              dart analyze --fatal-infos || status=1
+              # Generated files are left out: regeneration above already pins their form.
+              git ls-files -z -- '*.dart' ':!*.g.dart' |
+                xargs -0 dart format --output=none --set-exit-if-changed || status=1
+              dart test || status=1
+              # Exit code 79 is "no tests ran": every test of the package is for the VM only.
+              node_status=0
+              dart test -p node || node_status=$?
+              if [ "$node_status" -ne 0 ] && [ "$node_status" -ne 79 ]; then status=1; fi
+              exit "$status"
+            ) || failed+=("$package")
+            echo "::endgroup::"
+          done
+          if [ "${#failed[@]}" -ne 0 ]; then
+            echo "failed: ${failed[*]}"
+            exit 1
+          fi
