@@ -17,7 +17,12 @@ tell by the header of the generated file:
 //
 // Source: histories.dfy
 // Translator: dafny_dart 0.1.0
+// Dafny: 4.11.0
 ```
+
+A package that holds generated code needs Dart 3.13 or later (Flutter 3.47 or later), and so does
+every app that depends on it. If `pub get` or the analyzer rejects it, raise the app's SDK; do not
+edit the generated file.
 
 The proof covers the generated code. It does not cover the Dart you write around it, so follow
 these rules to keep what was proven true.
@@ -47,6 +52,9 @@ final names = ValueSeq<String>(['ada', 'grace']);
 final result = headOr(names, 'nobody');
 ```
 
+A verified package also exports the collection types that its own signatures use, so importing
+the package is often enough. Depend on `dafny_values` yourself for anything else from it.
+
 - **Convert once, at the boundary.** Build the value types where your data enters the verified
   code and convert back where it leaves. Each conversion copies.
 - **Put only values inside them.** Numbers, strings, booleans, enums, records, generated classes
@@ -63,10 +71,15 @@ final result = headOr(names, 'nobody');
 
 ## Generated classes
 
+- Construct values with their `const` constructors. Arguments are positional, in the order of the
+  fields, unless the signature says otherwise: a field the Dafny marks `nameonly` is a named
+  parameter, and a field or function parameter with a default value is optional. Read the
+  signature; do not guess names.
 - A Dafny datatype is an immutable class with `==`, `hashCode` and `toString` by content. Two
   values with the same contents are equal.
 - A datatype with several constructors is a `sealed` class with one subclass each. Read it with
-  a `switch`, which Dart checks for completeness:
+  a `switch`, which Dart checks for completeness. A datatype whose constructors all have no
+  fields is an `enum`.
 
   ```dart
   final label = switch (status) {
@@ -93,8 +106,10 @@ final result = headOr(names, 'nobody');
 
 ## Cost
 
-- Generated functions recurse where hand-written Dart would loop. A function that walks a
-  sequence can overflow the stack on a very long one.
+- Many recursive Dafny functions become loops in Dart and take input of any length. A function
+  that still calls itself can overflow the stack on a large input, and its doc comment says so:
+  `Recursive: a large input can overflow the stack.` A function that calls such a function does
+  not repeat the note, and functions that call each other have none.
 - `+` on sequences, `union` and `withEntry` copy. Building a large collection one element at a
   time through generated code is quadratic.
 - A plain Dafny `int` is a Dart `BigInt`. Convert with `BigInt.from(n)` and `.toInt()`.

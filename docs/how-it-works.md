@@ -71,6 +71,9 @@ String _head(ValueSeq<String> names) => names[0];
 - `Head` is private in Dart, because the module does not export it. Only proven code can call it.
 - The doc comment came across.
 
+The excerpts on this page leave out the header and the import lines. The generated Dart needs
+Dart 3.13 or later (Flutter 3.47 or later).
+
 ## What is proven and what is trusted
 
 ```mermaid

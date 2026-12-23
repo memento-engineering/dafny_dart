@@ -20,10 +20,14 @@ An undo history passes. The rule is one sentence: *undo, then redo, gives back t
 and nothing is ever lost.* The code that makes it true moves values between three places, and an
 off-by-one or a reversed list breaks it without a crash.
 
-Then set up the toolchain once. It goes into `.tools/` inside the checkout:
+You also need **Dart 3.13 or later** (Flutter 3.47 or later) for your package and for any app
+that uses it, because the generated code uses current language features.
+
+Then set up the toolchain once. It goes into `.tools/` inside the checkout, with its own Dart for
+the translator:
 
 ```sh
-tool/bootstrap.sh   # Dafny 4.11.0 and the .NET 8 SDK
+tool/bootstrap.sh   # Dafny 4.11.0, the .NET 8 SDK and a Dart SDK
 tool/build.sh       # the translator
 ```
 
@@ -142,6 +146,29 @@ A rule is a `lemma`: a claim Dafny must prove for every input. Add these inside 
     ensures Everything(Undo(history)) == Everything(history)
     ensures Everything(Redo(history)) == Everything(history)
   {}
+
+  /** A new history has one value, with nothing to undo or redo. */
+  lemma StartHoldsOnlyItsValue<T>(value: T)
+    ensures Start(value).present == value
+    ensures Everything(Start(value)) == [value]
+    ensures !CanUndo(Start(value)) && !CanRedo(Start(value))
+  {}
+
+  /** A recorded value is current, can be undone, and leaves nothing to redo. */
+  lemma RecordMakesCurrent<T>(history: History<T>, value: T)
+    ensures Record(history, value).present == value
+    ensures CanUndo(Record(history, value)) && !CanRedo(Record(history, value))
+  {}
+
+  /** [CanUndo] holds exactly when [Undo] would change the history. */
+  lemma CanUndoIffUndoChanges<T>(history: History<T>)
+    ensures CanUndo(history) <==> Undo(history) != history
+  {}
+
+  /** [CanRedo] holds exactly when [Redo] would change the history. */
+  lemma CanRedoIffRedoChanges<T>(history: History<T>)
+    ensures CanRedo(history) <==> Redo(history) != history
+  {}
 ```
 
 Read `RedoReversesUndo` aloud: for every history that can be undone, redoing the undo gives the
@@ -149,8 +176,12 @@ history back. `T` is any type, and `history` is any history at all: of any lengt
 contents.
 
 This is the part a person must read and agree with. Notice that it says nothing about how `Undo`
-works. Someone who has never seen the code can check that these four claims are what an undo
-history should promise.
+works. Someone who has never seen the code can check that these claims are what an undo history
+should promise.
+
+The last four were easy to leave out. Without them, a `CanUndo` that always answered `false`
+would still have passed the first four: they only say what happens when it is true. State what
+each function your app calls must do, not only the headline rule.
 
 The bodies are empty because Dafny finds these proofs by itself. Harder rules need help: a body
 that walks Dafny through the argument, usually by induction.
@@ -168,7 +199,7 @@ dafny verify spec/histories.dfy
 ```
 
 ```
-Dafny program verifier finished with 6 verified, 0 errors
+Dafny program verifier finished with 10 verified, 0 errors
 ```
 
 Now see what a proof is worth. Make the mistake this code invites: in `Undo`, put the current
@@ -188,7 +219,7 @@ histories.dfy(65,32): Related location: this is the postcondition that could not
 65 |     ensures Redo(Undo(history)) == history
    |                                 ^^
 
-Dafny program verifier finished with 3 verified, 3 errors
+Dafny program verifier finished with 7 verified, 3 errors
 ```
 
 Three of the rules fail, and no Dart is written. Put the line back.
@@ -204,24 +235,17 @@ This proves the file again and writes `lib/src/histories.g.dart`:
 ```dart
 /// What came before, the current value, and what was undone.
 /// [past] is oldest first. [future] has the next value to redo first.
-final class History<T> {
-  const History(this.past, this.present, this.future);
-
-  final ValueSeq<T> past;
-
-  final T present;
-
-  final ValueSeq<T> future;
-
+final class const History<T>(
+  final ValueSeq<T> past,
+  final T present,
+  final ValueSeq<T> future,
+) {
   // ==, hashCode and toString follow, comparing by content.
 }
 
 /// Makes [value] current. Anything undone before this can no longer be redone.
-History<T> record<T>(History<T> history, T value) => History<T>(
-  history.past + ValueSeq<T>([history.present]),
-  value,
-  ValueSeq<T>.empty(),
-);
+History<T> record<T>(History<T> history, T value) =>
+    History<T>(history.past + ValueSeq<T>([history.present]), value, .empty());
 
 /// Whether there is a change to undo.
 bool canUndo<T>(History<T> history) => history.past.isNotEmpty;
@@ -238,11 +262,12 @@ History<T> undo<T>(History<T> history) => history.past.isEmpty
 
 What changed on the way:
 
-- The datatype is an immutable class with `==` and `hashCode` by content.
+- The datatype is an immutable class with `==` and `hashCode` by content. Its fields are declared
+  in the class header, and `.empty()` is Dart's short form of `ValueSeq<T>.empty()`.
 - `seq<T>` is `ValueSeq<T>`, from the `dafny_values` package. A Dart `List` compares by identity,
   and the proof relies on comparing by content.
 - Names follow Dart's conventions: `Undo` is `undo`.
-- The four lemmas and `Everything` are gone. They were for the proof.
+- The eight lemmas and `Everything` are gone. They were for the proof.
 
 If the translator refuses something, it says what and where. Rewrite that part inside
 [the subset](subset.md), or leave it in hand-written Dart.
@@ -264,9 +289,12 @@ histories/
     histories_test.dart    a few examples
 ```
 
-The package depends on `dafny_values` and nothing else:
+The package needs Dart 3.13 or later and depends on `dafny_values` and nothing else:
 
 ```yaml
+environment:
+  sdk: ^3.13.0
+
 dependencies:
   dafny_values:
     path: ../../packages/dafny_values
@@ -308,7 +336,7 @@ full list.
 
 ## What is left to test
 
-Dafny proved the four rules for every history, so no test needs to check them. The package keeps
+Dafny proved the rules for every history, so no test needs to check them. The package keeps
 [a few examples](../examples/histories/test/histories_test.dart) that show how the API is called
 and would catch a package that is wired up wrong.
 

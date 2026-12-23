@@ -35,9 +35,11 @@ with it, which is why the rule should be short.
   loops, mutation, I/O, reals, and string length and indexing. See [the subset](subset.md).
 - **A boundary.** Your Dart converts values on the way in and on the way out. Sequences, sets and
   maps cross as the value types in `dafny_values`.
-- **Some speed.** Generated code recurses where hand-written Dart would loop, its collections are
-  immutable, and plain `int` is a `BigInt`. This is fine for rules and poor for hot loops over
-  large data.
+- **Some speed.** Generated collections are immutable, so building one element by element copies
+  it each time, and plain `int` is a `BigInt`. Some recursion becomes a loop and some does not,
+  and what stays recursive can overflow the stack on a large input. This is fine for rules and
+  poor for hot loops over large data.
+- **A recent Dart.** A verified package needs Dart 3.13 or later (Flutter 3.47 or later).
 - **Slower change.** Changing proven code means changing its proof. Logic that still moves every
   week will fight you.
 - **Trust in the translator.** Dafny proves the Dafny. The translator that turns it into Dart is
@@ -45,7 +47,8 @@ with it, which is why the rule should be short.
   exactly where the proof stops.
 
 Only the people who change the Dafny need Dafny and .NET. Everyone else builds and runs with Dart
-alone.
+alone. [The case study](case-study-decisions-graph.md) puts numbers on these costs for one real
+piece of logic.
 
 ## Where it pays
 
@@ -85,7 +88,7 @@ Look for logic with these marks. The more of them, the better the fit.
 | Floating-point arithmetic | Reals are refused | Tests, or whole units such as cents |
 | Formatting, mapping one shape to another, glue | The specification would restate the code, so a proof adds nothing | A few example tests |
 | A small, closed set of inputs | A test can try every input, which is already a proof | An exhaustive test |
-| Hot loops over large data | Recursion and immutable values are slower | Hand-written Dart with property tests |
+| Hot loops over large data | Immutable values are copied, and some code recurses | Hand-written Dart with property tests |
 | Logic still being worked out | Every change reopens the proof | Tests now; prove it once it settles |
 
 One test applies everywhere: **can you state the rule without describing the code?** "The label

@@ -47,8 +47,9 @@ Four yeses: verify it. Anything else: write tests.
 - Floating-point arithmetic: tests, or whole units such as cents.
 - Formatting, mapping one shape to another, glue: a few example tests.
 - A small closed set of inputs: an exhaustive test, which is already a proof.
-- Hot loops over large data: hand-written Dart with property tests. Generated code recurses and
-  its collections are immutable.
+- Hot loops over large data: hand-written Dart with property tests. Generated collections are
+  immutable, so building one element by element copies it each time, and some recursion stays
+  recursion.
 - Logic that still changes every week: tests now, a proof once it settles.
 
 ## What to tell the user
@@ -57,7 +58,8 @@ Four yeses: verify it. Anything else: write tests.
   shows the code meets the rule, not that the rule is what they meant.
 - Say what stays in Dart: parsing, I/O, the adapter between their types and the proven ones.
 - Say what it costs: a second language in the repository, a proof to maintain, and Dafny plus
-  .NET for whoever changes the proven code. People who only use the package need Dart alone.
+  .NET for whoever changes the proven code. People who only use the package need Dart alone, at
+  version 3.13 or later (Flutter 3.47 or later).
 - Expect to prove a few hundred lines of an app, not the app.
 
 To build one, use the `dafny-dart-writing-a-verified-package` skill.

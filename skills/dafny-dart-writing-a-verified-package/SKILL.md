@@ -21,7 +21,7 @@ Decide first whether the logic should be verified at all: see
 The translator runs from a checkout of the dafny_dart repository. Call its root `$DAFNY_DART`.
 
 ```
-$DAFNY_DART/tool/bootstrap.sh     # once: Dafny 4.11.0 and .NET 8 into $DAFNY_DART/.tools/
+$DAFNY_DART/tool/bootstrap.sh     # once: Dafny 4.11.0, .NET 8 and Dart into $DAFNY_DART/.tools/
 $DAFNY_DART/tool/build.sh         # once, and after the translator changes
 $DAFNY_DART/tool/translate.sh <in.dfy> <out-stem>    # proves, then writes <out-stem>.dart
 $DAFNY_DART/docs/subset.md        # the full reference: every construct and every refusal
@@ -34,12 +34,15 @@ A package looks like this. `examples/histories` in the checkout is a complete sm
 
 ```
 my_rules/
-  pubspec.yaml             depends on dafny_values
+  pubspec.yaml             sdk: ^3.13.0; depends on dafny_values
   spec/my_rules.dfy        the source: code, rules and proofs
   lib/my_rules.dart        export 'src/my_rules.g.dart';
   lib/src/my_rules.g.dart  generated; never edited by hand
   test/                    a few examples
 ```
+
+The generated code uses Dart 3.13 syntax. The package, and every app that depends on it, needs
+Dart 3.13 or later (Flutter 3.47 or later).
 
 ## The loop
 
@@ -47,7 +50,7 @@ my_rules/
 2. State each rule as a `lemma`.
 3. Run `translate.sh spec/my_rules.dfy lib/src/my_rules.g`. It proves first and writes nothing
    if a proof fails or a construct is refused. The output directory must exist.
-4. Run `dart analyze` and `dart test` in the package.
+4. Run `dart analyze` and `dart test` in the package, with Dart 3.13 or later.
 5. Commit the `.dfy` and the `.g.dart` together.
 
 ## Rules that are not negotiable
@@ -73,6 +76,11 @@ Dafny. The limits below apply to the code that runs.
 - `datatype`, including generic and recursive ones. Name every constructor field.
 - `function` and `predicate` with expression bodies: `if`, `match`, calls, recursion.
 - `var x := e;` at the start of a function body, a branch or a match case.
+- Named and optional parameters, on functions and constructors: `nameonly x: T` is a required
+  named parameter in Dart, and `x: T := d` is optional. A default must be a Dart constant: a
+  `bool` or string literal, a bounded newtype literal, or a constructor of constants; never a
+  plain `int`, a collection or a call. After a positional parameter with a default, every
+  positional one needs a default, and do not mix positional defaults with `nameonly`.
 - `seq`, `set`, `map` and tuples, with the operations in the table below.
 - `string` as an opaque value: literals, `==`, `!=`, `+`, and literals as match patterns.
 - Bounded integers: `newtype Cents = x: int | 0 <= x < 1_000_000`. The bounds are literals
@@ -86,7 +94,7 @@ Dafny. The limits below apply to the code that runs.
 
 | Instead of | Write |
 |---|---|
-| a `method`, a loop, a `function by method` | a recursive `function` |
+| a `method`, a loop, a `function by method` | a recursive `function`; see "Recursion" |
 | a `class`, `trait`, array or anything mutable | a `datatype` and functions that return new values |
 | a lambda or a function-typed parameter | a named function, or a datatype saying which case is wanted |
 | `real` | whole units in a bounded integer |
@@ -105,6 +113,36 @@ Dafny. The limits below apply to the code that runs.
 | `seq<T>` | `[]`, `[a, b]`, `\|s\|`, `s[i]`, `s[i..]`, `s[..j]`, `s[i..j]`, `+`, `in`, `==` |
 | `set<T>` | `{}`, `{a, b}`, `in`, `+`, `*`, `-`, `<=`, `\|s\|`, `==` |
 | `map<K, V>` | `map[]`, `map[k := v]`, `m[k]`, `k in m`, `m[k := v]`, `m.Keys`, `\|m\|`, `==` |
+
+## Recursion
+
+A function that Dafny classifies as tail recursive becomes a `while` loop in Dart and takes input
+of any length. So put the recursive call where the body ends: the whole body, a branch of an `if`
+or a case of a `match`. One operand may surround it: `+`, `-` or `*` on `int` or `nat`, or `+` on
+a sequence or string.
+
+Every other recursion stays recursion, and a large input can overflow the stack. The generated
+doc comment then ends with `Recursive: a large input can overflow the stack.` This happens with
+a recursive call under `&&`, `||` or `==>`, passed as an argument or bound by a `var`; with two
+recursive calls in one expression; with an accumulator over a set or a bounded newtype; and with
+functions that call each other (these get no note).
+
+```dafny
+// Stays recursive: the call is under `&&`.
+function All(names: seq<string>, wanted: string): bool {
+  |names| == 0 || (names[0] == wanted && All(names[1..], wanted))
+}
+
+// Becomes a loop: the call is a whole branch.
+function Has(names: seq<string>, wanted: string): bool {
+  if |names| == 0 then false
+  else if names[0] == wanted then true
+  else Has(names[1..], wanted)
+}
+```
+
+`dafny verify --show-hints` prints Dafny's verdict for each function. Where inputs can be long,
+look for the note in the generated file.
 
 ## Functions Dart can call
 
