@@ -110,8 +110,8 @@ the package is often enough. Depend on `dafny_values` yourself for anything else
   that still calls itself can overflow the stack on a large input, and its doc comment says so:
   `Recursive: a large input can overflow the stack.` A function that calls such a function does
   not repeat the note, and functions that call each other have none.
-- `+` on sequences, `union` and `withEntry` copy. Building a large collection one element at a
-  time through generated code is quadratic.
+- `+` on sequences is cheap in a loop that adds to its own last result. `union` and `withEntry`
+  copy, so building a large set or map one element at a time through generated code is quadratic.
 - A plain Dafny `int` is a Dart `BigInt`. Convert with `BigInt.from(n)` and `.toInt()`.
 
 Keep the adapter between your own types and the generated ones in one place, and test that

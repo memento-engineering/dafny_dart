@@ -1,3 +1,5 @@
+import 'stores.dart';
+
 /// An immutable sequence that compares by content: Dafny's `seq<T>`.
 ///
 /// Two sequences are equal when they have the same length and equal elements
@@ -12,6 +14,10 @@
 ///
 /// A sequence is an [Iterable], so it works with `for`, spreads and the
 /// usual `map`, `where` and `toList`.
+///
+/// Sequences share storage where they can, so that slices cost nothing and a
+/// loop can build a sequence element by element; see [sublist] and [+]. No
+/// sequence ever changes: `stores.dart` says why.
 final class ValueSeq<T> extends Iterable<T> {
   /// Creates a sequence holding [elements] in iteration order.
   ///
@@ -23,19 +29,22 @@ final class ValueSeq<T> extends Iterable<T> {
     if (elements is ValueSeq<T> && elements.runtimeType == ValueSeq<T>) {
       return elements;
     }
-    final items = List<T>.of(elements, growable: false);
-    return ValueSeq._(items, 0, items.length);
+    return ValueSeq._own(List<T>.of(elements));
   }
 
   /// Creates the sequence with no elements.
-  ValueSeq.empty() : this._(List<T>.empty(), 0, 0);
+  ValueSeq.empty() : this._own([]);
 
-  ValueSeq._(this._items, this._start, this.length);
+  /// Creates a sequence of [items], a growable list the caller gives up.
+  ValueSeq._own(List<T> items) : this._(SeqStore<T>(items), 0, items.length);
 
-  /// The storage, shared with every slice taken from this sequence.
-  final List<T> _items;
+  ValueSeq._(this._store, this._start, this.length);
 
-  /// Where this sequence starts in [_items].
+  /// The storage, shared with slices of this sequence and with sequences
+  /// that continue it.
+  final SeqStore<T> _store;
+
+  /// The position in [_store] at which this sequence starts.
   final int _start;
 
   /// The number of elements. Constant time.
@@ -56,25 +65,25 @@ final class ValueSeq<T> extends Iterable<T> {
   /// Throws a [RangeError] unless `0 <= index < length`.
   T operator [](int index) {
     RangeError.checkValidIndex(index, this, 'index', length);
-    return _items[_start + index];
+    return _store[_start + index];
   }
 
   @override
   T elementAt(int index) => this[index];
 
   @override
-  T get first => isEmpty ? throw StateError('No element') : _items[_start];
+  T get first => isEmpty ? throw StateError('No element') : _store[_start];
 
   @override
   T get last =>
-      isEmpty ? throw StateError('No element') : _items[_start + length - 1];
+      isEmpty ? throw StateError('No element') : _store[_start + length - 1];
 
   /// Whether some element equals [element].
   @override
   bool contains(Object? element) {
     final end = _start + length;
     for (var i = _start; i < end; i++) {
-      if (_items[i] == element) return true;
+      if (_store[i] == element) return true;
     }
     return false;
   }
@@ -92,25 +101,66 @@ final class ValueSeq<T> extends Iterable<T> {
   ValueSeq<T> sublist(int start, [int? end]) {
     final stop = RangeError.checkValidRange(start, end, length);
     if (start == 0 && stop == length) return this;
-    return ValueSeq._(_items, _start + start, stop - start);
+    return ValueSeq._(_store, _start + start, stop - start);
   }
 
   /// The elements of this sequence followed by those of [other].
   ///
-  /// The result is a new sequence; its cost is linear in its length.
+  /// The first continuation of a sequence shares its storage and costs only
+  /// the elements added: a loop that appends to its last result, or puts
+  /// elements in front of it, takes amortised constant time per element. When
+  /// both operands allow this, the shorter one is added to the longer one.
+  ///
+  /// Otherwise both are copied and the cost is linear in the length of the
+  /// result. A sequence cannot be continued at an end where it already was, at
+  /// an end where a slice left something out, or when it is less than half of
+  /// its storage; nor can elements go in front of a sequence with a narrower
+  /// type argument. The copy can be continued in turn.
+  ///
+  /// A sequence that was continued keeps the storage of its continuations
+  /// alive.
   ValueSeq<T> operator +(ValueSeq<T> other) {
     if (other.isEmpty) return this;
     if (isEmpty) return ValueSeq<T>(other);
-    final items = <T>[...this, ...other];
-    return ValueSeq._(items, 0, items.length);
+    final total = length + other.length;
+    final canAppend = _store.end == _start + length && _isWorthSharing;
+    if (!canAppend || length < other.length) {
+      // The storage of a ValueSeq<int> cannot take the elements of a
+      // ValueSeq<num>, so only a sequence of exactly T can be added to.
+      final canPrepend =
+          other._store.start == other._start &&
+          other._isWorthSharing &&
+          other.runtimeType == ValueSeq<T>;
+      if (canPrepend) {
+        for (var i = length - 1; i >= 0; i--) {
+          other._store.addFirst(_store[_start + i]);
+        }
+        return ValueSeq._(other._store, other._start - length, total);
+      }
+    }
+    if (canAppend) {
+      for (var i = 0; i < other.length; i++) {
+        _store.addLast(other._store[other._start + i]);
+      }
+      return ValueSeq._(_store, _start, total);
+    }
+    return ValueSeq._own([...this, ...other]);
   }
+
+  /// Whether this sequence is at least half of its storage.
+  ///
+  /// Without this test a queue, which drops an element in front for each one
+  /// it appends, would keep every element it ever held alive. The copy costs
+  /// no more than the dropped elements did, so the time stays amortised
+  /// constant.
+  bool get _isWorthSharing => 2 * length >= _store.length;
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     if (other is! ValueSeq<Object?> || other.length != length) return false;
     for (var i = 0; i < length; i++) {
-      if (_items[_start + i] != other._items[other._start + i]) return false;
+      if (_store[_start + i] != other._store[other._start + i]) return false;
     }
     return true;
   }
@@ -140,7 +190,7 @@ final class _ValueSeqIterator<T> implements Iterator<T> {
       _current = null;
       return false;
     }
-    _current = _seq._items[_seq._start + _next];
+    _current = _seq._store[_seq._start + _next];
     _next++;
     return true;
   }

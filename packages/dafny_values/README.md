@@ -22,6 +22,33 @@ not: `(-7).euclideanDiv(2)` is `-4`. There is one extension method for `int` and
 It depends on nothing but `dart:core` and runs on the Dart VM and on the web. It needs Dart 3.13
 or later (Flutter 3.47 or later), as generated packages do.
 
+## Cost
+
+No value ever changes. Sequences share storage; sets and maps each have their own.
+
+| Step of a loop | Cost |
+|---|---|
+| `acc = acc + ValueSeq([x])`, `acc = ValueSeq([x]) + acc` | constant, amortised |
+| `rest = rest.sublist(1)` | constant |
+| `acc = acc.union(ValueSet([x]))` | linear in `acc`: it copies |
+| `acc = acc.withEntry(key, value)` | linear in `acc`: it copies |
+
+So a loop that builds a sequence one element at a time is linear, and one that builds a set or a
+map that way is quadratic. Build a large set or map from a Dart collection in one step where you
+can: `ValueSet<T>(elements)`, `ValueMap<K, V>(entries)`.
+
+A sequence copies, in time linear in its length, in these cases:
+
+- **Building twice from the same sequence.** The first result shares, every further one copies.
+  The same holds for `s.sublist(0, n) + t` when the slice leaves out elements at the end of `s`.
+- **Every conversion** from and to a Dart collection.
+
+`==` and the first use of `hashCode` read the whole collection.
+
+Sharing has a price in memory: a sequence keeps the storage alive that it shares, with the elements
+that a slice left out or that later sequences added. If you keep a short sequence from a large
+computation for long, `ValueSeq<T>(short.toList())` gives it storage of its own.
+
 ## Using it from hand-written Dart
 
 A verified package shows these types in its signatures, and exports the ones it shows. Convert at

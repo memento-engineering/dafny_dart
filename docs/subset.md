@@ -2142,8 +2142,11 @@ nothing but `dart:core`, and its tests pass on the VM, with dart2js and with dar
 | `EuclideanInt.euclideanDiv`, `EuclideanBigInt.euclideanDiv` | Dafny's `/` on `int` and on `BigInt` |
 
 All three collections have `==` and `hashCode` by content, cache their hash, and iterate in
-insertion order. `ValueSeq.sublist` is a constant-time view. `ValueSeq.+`, `ValueSet.union` and
-`ValueMap.withEntry` copy, so they are linear in the size of the result.
+insertion order. `ValueSeq.+` shares the storage of the sequence it starts from, so a loop that adds to its own last
+result takes amortised constant time per element; it copies, and is linear in the size of the
+result, when that sequence was already continued by another. `ValueSeq.sublist` is a view and
+copies nothing. `ValueSet.union`, `intersection`, `difference` and `ValueMap.withEntry` copy, so
+they are linear in the size of the result.
 
 Why the name: it says what the package holds, the value types of translated Dafny, to someone who
 finds it on pub.dev. It is not `dafny_runtime`, the name Dafny's own complete runtimes use, because
@@ -2178,8 +2181,9 @@ this package serves a subset and is not Dafny's.
   length. A function that still calls itself can overflow the stack on a large input, and its doc
   comment says so: `Recursive: a large input can overflow the stack.` A function that calls such a
   function does not repeat the note, and functions that call each other in a cycle have none.
-- **Copying costs.** A function that appends one element per step, or updates a map once per
-  step, is quadratic in the size of its result.
+- **Copying costs for sets and maps.** A function that appends one element per step to a sequence
+  is linear in the size of its result. One that adds to a set or updates a map once per step copies
+  the collection each time and is quadratic.
 
 ## Deferred
 

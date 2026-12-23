@@ -15,7 +15,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - dafny-values-shares-storage-only-while-stored-positions-never-change
   bead: "dfd-b4s"
   legacy-id: null
 ---

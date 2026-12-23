@@ -48,8 +48,8 @@ Four yeses: verify it. Anything else: write tests.
 - Formatting, mapping one shape to another, glue: a few example tests.
 - A small closed set of inputs: an exhaustive test, which is already a proof.
 - Hot loops over large data: hand-written Dart with property tests. Generated collections are
-  immutable, so building one element by element copies it each time, and some recursion stays
-  recursion.
+  immutable, so building a set or a map one element at a time copies it each time, and some
+  recursion stays recursion.
 - Logic that still changes every week: tests now, a proof once it settles.
 
 ## What to tell the user
