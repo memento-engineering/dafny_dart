@@ -263,26 +263,26 @@ final class const CrossRegisterReference(@override final String text)
 }
 
 /// One entry of the register: the part of it that the graph reads.
-final class const Entry(
+final class const Entry({
   /// The entry's identity, unique within its register.
-  final String slug,
+  required final String slug,
 
   /// The file the entry came from. It identifies the entry in error messages, and no query reads
   /// it.
-  final String file,
+  required final String file,
 
-  /// An identifier kept from an older register, which also names the entry.
-  final Option<String> legacyId,
+  /// An identifier kept from an older register, which also names the entry. Most entries have none.
+  final Option<String> legacyId = const None<String>(),
 
   /// The declared status.
-  final Status status,
+  required final Status status,
 
   /// The entries this one replaces entirely.
-  final ValueSeq<Reference> obsoletes,
+  required final ValueSeq<Reference> obsoletes,
 
   /// The entries this one amends, which remain in force.
-  final ValueSeq<Reference> updates,
-) {
+  required final ValueSeq<Reference> updates,
+}) {
   @override
   bool operator ==(Object other) =>
       other is Entry &&
@@ -520,10 +520,13 @@ final class const _TrailStop(
 /// Resolves the citations of [entries].
 ///
 /// Duplicate slugs are checked first, then legacy ids that already name an entry, then unresolved
-/// local references, which fail only under [UnresolvedMode.failOnUnresolved]. Each check reports
+/// local references, which fail unless [mode] is [UnresolvedMode.keepUnresolved]. Each check reports
 /// the first offence in register order. An entry's obsoletes references come before its updates
 /// references.
-Result<Graph> buildGraph(ValueSeq<Entry> entries, UnresolvedMode mode) {
+Result<Graph> buildGraph(
+  ValueSeq<Entry> entries, {
+  UnresolvedMode mode = .failOnUnresolved,
+}) {
   switch (_indexSlugs(entries, .empty())) {
     case Err(:final error):
       return Err<Graph>(error);
@@ -725,36 +728,36 @@ Result<Entry> entryOf(Graph graph, String reference) =>
       None() => Err<Entry>(UnknownReference(reference)),
     };
 
-/// The resolved edges that [reference] authored, of [kind] or of both kinds.
+/// The resolved edges that [reference] authored: those of [kind], or all of them without one.
 Result<ValueSeq<Edge>> outgoingFrom(
   Graph graph,
-  String reference,
-  Option<EdgeKind> kind,
-) => switch (entryOf(graph, reference)) {
+  String reference, {
+  Option<EdgeKind> kind = const None<EdgeKind>(),
+}) => switch (entryOf(graph, reference)) {
   Err(:final error) => Err<ValueSeq<Edge>>(error),
   Ok(value: final entry) => Ok<ValueSeq<Edge>>(
     _edgesFrom(graph.edges, entry.slug, kind),
   ),
 };
 
-/// The resolved edges that target [reference], of [kind] or of both kinds.
+/// The resolved edges that target [reference]: those of [kind], or all of them without one.
 Result<ValueSeq<Edge>> incomingTo(
   Graph graph,
-  String reference,
-  Option<EdgeKind> kind,
-) => switch (entryOf(graph, reference)) {
+  String reference, {
+  Option<EdgeKind> kind = const None<EdgeKind>(),
+}) => switch (entryOf(graph, reference)) {
   Err(:final error) => Err<ValueSeq<Edge>>(error),
   Ok(value: final entry) => Ok<ValueSeq<Edge>>(
     _edgesTo(graph.edges, entry.slug, kind),
   ),
 };
 
-/// The pending edges that [reference] authored, of [kind] or of both kinds.
+/// The pending edges that [reference] authored: those of [kind], or all of them without one.
 Result<ValueSeq<PendingEdge>> pendingFrom(
   Graph graph,
-  String reference,
-  Option<EdgeKind> kind,
-) => switch (entryOf(graph, reference)) {
+  String reference, {
+  Option<EdgeKind> kind = const None<EdgeKind>(),
+}) => switch (entryOf(graph, reference)) {
   Err(:final error) => Err<ValueSeq<PendingEdge>>(error),
   Ok(value: final entry) => Ok<ValueSeq<PendingEdge>>(
     _pendingEdgesFrom(graph.pendingEdges, entry.slug, kind),
@@ -763,14 +766,22 @@ Result<ValueSeq<PendingEdge>> pendingFrom(
 
 /// The slugs of the entries that entirely replace [reference], one for each edge.
 Result<ValueSeq<String>> obsoletedBy(Graph graph, String reference) =>
-    switch (incomingTo(graph, reference, Some<EdgeKind>(EdgeKind.obsoletes))) {
+    switch (incomingTo(
+      graph,
+      reference,
+      kind: Some<EdgeKind>(EdgeKind.obsoletes),
+    )) {
       Err(:final error) => Err<ValueSeq<String>>(error),
       Ok(value: final edges) => Ok<ValueSeq<String>>(_sources(edges)),
     };
 
 /// The slugs of the entries that amend [reference], one for each edge.
 Result<ValueSeq<String>> updatedBy(Graph graph, String reference) =>
-    switch (incomingTo(graph, reference, Some<EdgeKind>(EdgeKind.updates))) {
+    switch (incomingTo(
+      graph,
+      reference,
+      kind: Some<EdgeKind>(EdgeKind.updates),
+    )) {
       Err(:final error) => Err<ValueSeq<String>>(error),
       Ok(value: final edges) => Ok<ValueSeq<String>>(_sources(edges)),
     };
@@ -788,8 +799,7 @@ Result<Force> forceOf(Graph graph, String reference) {
         return Ok<Force>(Force.superseded);
       }
       return switch (entry.status) {
-        StatusAccepted() => Ok<Force>(Force.binding),
-        StatusSuperseded() => Ok<Force>(Force.binding),
+        StatusAccepted() || StatusSuperseded() => Ok<Force>(Force.binding),
         StatusDeprecated() => Ok<Force>(Force.vacated),
         StatusRejected() => Ok<Force>(Force.rejected),
         StatusUnsupported(:final text) => Err<Force>(UnsupportedStatus(text)),
@@ -803,6 +813,31 @@ Result<bool> isBinding(Graph graph, String reference) =>
       Err(:final error) => Err<bool>(error),
       Ok(value: final force) => Ok<bool>(force == .binding),
     };
+
+/// What went wrong, in words for a person: it names the files or the reference at fault.
+String messageOf(GraphError error) => switch (error) {
+  DuplicateSlug(:final slug, :final first, :final second) =>
+    'duplicate slug "' +
+        slug +
+        '" in "' +
+        first.file +
+        '" and "' +
+        second.file +
+        '"',
+  DuplicateReference(:final reference, :final first, :final second) =>
+    'duplicate reference "' +
+        reference +
+        '" in "' +
+        first.file +
+        '" and "' +
+        second.file +
+        '"',
+  UnresolvedReference(:final source, :final reference) =>
+    '"' + source + '" points at unknown local entry "' + reference + '"',
+  UnknownReference(:final reference) =>
+    'unknown entry reference "' + reference + '"',
+  UnsupportedStatus(:final status) => 'unsupported status "' + status + '"',
+};
 
 /// Whether one of [edges] obsoletes the entry [slug].
 bool _isObsoleted(ValueSeq<Edge> edges, String slug) =>
@@ -893,7 +928,6 @@ ValueSeq<String> _sources(ValueSeq<Edge> edges) {
 /// a member of a cycle, but does not lie on one, is not listed. Updates edges and pending edges
 /// never form a cycle.
 ValueSeq<ObsoletesCycle> obsoletesCycles(Graph graph) => _cyclesInOrder(
-  graph.entries,
   graph.entries,
   _cyclesFrom(
     graph.edges,
@@ -1038,38 +1072,47 @@ _Trail _joined(
     _TrailStop(others.union(members), cyclic, pending + more, start),
 };
 
-/// The cycles among [cycles] that have one of [candidates] and none of [reported], each with its
-/// members in the order of [entries], the whole register.
+/// The cycles among [cycles] that have one of [entries] and none of [reported], each with its
+/// members in the order of [entries].
 ValueSeq<ObsoletesCycle> _cyclesInOrder(
-  ValueSeq<Entry> candidates,
   ValueSeq<Entry> entries,
   ValueSeq<ValueSet<String>> cycles,
   ValueSet<String> reported,
 ) {
   ValueSeq<ObsoletesCycle> acc = .empty();
   while (true) {
-    if (candidates.isEmpty) {
+    if (entries.isEmpty) {
       return acc;
     }
-    final String slug = candidates[0].slug;
-    final ValueSet<String> cycle = _cycleWith(cycles, slug);
-    if (reported.contains(slug) || !cycle.contains(slug)) {
-      candidates = candidates.sublist(1);
+    if (reported.contains(entries[0].slug)) {
+      entries = entries.sublist(1);
       continue;
     }
-    acc += ValueSeq<ObsoletesCycle>([ObsoletesCycle(_slugsIn(entries, cycle))]);
-    (candidates, reported) = (candidates.sublist(1), reported.union(cycle));
+    switch (_cycleWith(cycles, entries[0].slug)) {
+      case None():
+        entries = entries.sublist(1);
+        continue;
+      case Some(value: final cycle):
+        acc += ValueSeq<ObsoletesCycle>([
+          ObsoletesCycle(_slugsIn(entries, cycle)),
+        ]);
+        (entries, reported) = (entries.sublist(1), reported.union(cycle));
+        continue;
+    }
   }
 }
 
-/// The first of [cycles] that has the member [slug], or nothing.
-ValueSet<String> _cycleWith(ValueSeq<ValueSet<String>> cycles, String slug) {
+/// The first of [cycles] that has the member [slug], if there is one.
+Option<ValueSet<String>> _cycleWith(
+  ValueSeq<ValueSet<String>> cycles,
+  String slug,
+) {
   while (true) {
     if (cycles.isEmpty) {
-      return .empty();
+      return const None<ValueSet<String>>();
     }
     if (cycles[0].contains(slug)) {
-      return cycles[0];
+      return Some<ValueSet<String>>(cycles[0]);
     }
     cycles = cycles.sublist(1);
   }

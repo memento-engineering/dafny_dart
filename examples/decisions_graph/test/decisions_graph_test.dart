@@ -9,27 +9,24 @@ Entry entry(
   List<String> obsoletes = const [],
   List<String> updates = const [],
 }) => Entry(
-  slug,
-  '$slug.md',
-  legacyId == null ? const None<String>() : Some<String>(legacyId),
-  status,
-  ValueSeq<Reference>(obsoletes.map(reference)),
-  ValueSeq<Reference>(updates.map(reference)),
+  slug: slug,
+  file: '$slug.md',
+  legacyId: legacyId == null ? const None() : Some(legacyId),
+  status: status,
+  obsoletes: ValueSeq(obsoletes.map(reference)),
+  updates: ValueSeq(updates.map(reference)),
 );
 
 Reference reference(String text) =>
     text.contains('#') ? CrossRegisterReference(text) : LocalReference(text);
 
-Result<Graph> build(
-  List<Entry> entries, [
-  UnresolvedMode mode = UnresolvedMode.failOnUnresolved,
-]) => buildGraph(ValueSeq<Entry>(entries), mode);
+Result<Graph> build(List<Entry> entries) => buildGraph(ValueSeq(entries));
 
 Graph graphOf(List<Entry> entries) => valueOf(build(entries));
 
 T valueOf<T>(Result<T> result) => switch (result) {
   Ok(:final value) => value,
-  Err(:final error) => throw StateError('$error'),
+  Err(:final error) => throw StateError(messageOf(error)),
 };
 
 /// The members of each reported cycle.
@@ -45,6 +42,18 @@ Matcher failsWith(GraphError error) => isA<Err<Object?>>().having(
 
 void main() {
   group('building', () {
+    test('takes an entry with only the fields it has', () {
+      final entry = Entry(
+        slug: 'a',
+        file: 'a.md',
+        status: const StatusAccepted(),
+        obsoletes: ValueSeq(const []),
+        updates: ValueSeq(const []),
+      );
+      expect(entry.legacyId, const None<String>());
+      expect(valueOf(buildGraph(ValueSeq([entry]))).entries.toList(), [entry]);
+    });
+
     test('resolves slugs and legacy ids, in authored order', () {
       final graph = graphOf([
         entry('new', obsoletes: ['D-1'], updates: ['other']),
@@ -80,7 +89,9 @@ void main() {
         entry('a', obsoletes: ['gone']),
       ];
       expect(build(entries), failsWith(const UnresolvedReference('a', 'gone')));
-      final kept = valueOf(build(entries, UnresolvedMode.keepUnresolved));
+      final kept = valueOf(
+        buildGraph(ValueSeq(entries), mode: UnresolvedMode.keepUnresolved),
+      );
       expect(kept.edges.toList(), isEmpty);
       expect(kept.pendingEdges.toList(), const [
         PendingEdge('a', 'gone', EdgeKind.obsoletes, PendingReason.unresolved),
@@ -95,19 +106,34 @@ void main() {
       entry('base'),
     ]);
 
-    test('filter edges by direction and kind', () {
-      const any = None<EdgeKind>();
-      const updates = Some<EdgeKind>(EdgeKind.updates);
-      const toOld = Edge('new', 'old', 'old', EdgeKind.obsoletes);
-      const toBase = Edge('new', 'base', 'base', EdgeKind.updates);
-      expect(valueOf(outgoingFrom(graph, 'new', any)).toList(), [
-        toOld,
+    const toOld = Edge('new', 'old', 'old', EdgeKind.obsoletes);
+    const toBase = Edge('new', 'base', 'base', EdgeKind.updates);
+
+    test('list the edges of both kinds without a filter', () {
+      expect(valueOf(outgoingFrom(graph, 'new')).toList(), [toOld, toBase]);
+      expect(valueOf(incomingTo(graph, 'old')).toList(), [toOld]);
+      expect(valueOf(pendingFrom(graph, 'new')).toList(), const [
+        PendingEdge(
+          'new',
+          'far#one',
+          EdgeKind.updates,
+          PendingReason.crossRegister,
+        ),
+      ]);
+    });
+
+    test('list the edges of one kind when asked', () {
+      const obsoletes = Some(EdgeKind.obsoletes);
+      const updates = Some(EdgeKind.updates);
+      expect(valueOf(outgoingFrom(graph, 'new', kind: updates)).toList(), [
         toBase,
       ]);
-      expect(valueOf(outgoingFrom(graph, 'new', updates)).toList(), [toBase]);
-      expect(valueOf(incomingTo(graph, 'old', any)).toList(), [toOld]);
-      expect(valueOf(incomingTo(graph, 'old', updates)).toList(), isEmpty);
-      expect(valueOf(pendingFrom(graph, 'new', any)).length, 1);
+      expect(valueOf(incomingTo(graph, 'old', kind: updates)), isEmpty);
+      expect(valueOf(pendingFrom(graph, 'new', kind: updates)).length, 1);
+      expect(valueOf(pendingFrom(graph, 'new', kind: obsoletes)), isEmpty);
+    });
+
+    test('name the entries that replace or amend an entry', () {
       expect(valueOf(obsoletedBy(graph, 'old')).toList(), ['new']);
       expect(valueOf(updatedBy(graph, 'base')).toList(), ['new']);
     });
@@ -118,6 +144,31 @@ void main() {
       expect(forceOf(graph, 'nobody'), failsWith(unknown));
       expect(isBinding(graph, 'nobody'), failsWith(unknown));
     });
+  });
+
+  test('an error has a message that names what is at fault', () {
+    final first = entry('a');
+    final second = entry('b', legacyId: 'a');
+    expect(
+      messageOf(DuplicateSlug('a', first, second)),
+      'duplicate slug "a" in "a.md" and "b.md"',
+    );
+    expect(
+      messageOf(DuplicateReference('a', first, second)),
+      'duplicate reference "a" in "a.md" and "b.md"',
+    );
+    expect(
+      messageOf(const UnresolvedReference('a', 'gone')),
+      '"a" points at unknown local entry "gone"',
+    );
+    expect(
+      messageOf(const UnknownReference('gone')),
+      'unknown entry reference "gone"',
+    );
+    expect(
+      messageOf(const UnsupportedStatus('proposed')),
+      'unsupported status "proposed"',
+    );
   });
 
   group('force', () {

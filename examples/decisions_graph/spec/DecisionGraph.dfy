@@ -23,6 +23,7 @@ module DecisionGraph {
     provides FindEntry, EntryOf, OutgoingFrom, IncomingTo, PendingFrom, ObsoletedBy, UpdatedBy
     provides ForceOf, IsBinding
     provides ObsoletesCycles
+    provides MessageOf
 
   // ---------------------------------------------------------------------------------------------
   // Data
@@ -74,20 +75,20 @@ module DecisionGraph {
   /** One entry of the register: the part of it that the graph reads. */
   datatype Entry = Entry(
     /** The entry's identity, unique within its register. */
-    slug: string,
+    nameonly slug: string,
     /**
      * The file the entry came from. It identifies the entry in error messages, and no query reads
      * it.
      */
-    file: string,
-    /** An identifier kept from an older register, which also names the entry. */
-    legacyId: Option<string>,
+    nameonly file: string,
+    /** An identifier kept from an older register, which also names the entry. Most entries have none. */
+    nameonly legacyId: Option<string> := None,
     /** The declared status. */
-    status: Status,
+    nameonly status: Status,
     /** The entries this one replaces entirely. */
-    obsoletes: seq<Reference>,
+    nameonly obsoletes: seq<Reference>,
     /** The entries this one amends, which remain in force. */
-    updates: seq<Reference>
+    nameonly updates: seq<Reference>
   )
 
   /** The two authored relations between entries. */
@@ -187,11 +188,11 @@ module DecisionGraph {
    * Resolves the citations of [entries].
    *
    * Duplicate slugs are checked first, then legacy ids that already name an entry, then unresolved
-   * local references, which fail only under [FailOnUnresolved]. Each check reports
+   * local references, which fail unless [mode] is [KeepUnresolved]. Each check reports
    * the first offence in register order. An entry's obsoletes references come before its updates
    * references.
    */
-  function BuildGraph(entries: seq<Entry>, mode: UnresolvedMode): Result<Graph> {
+  function BuildGraph(entries: seq<Entry>, nameonly mode: UnresolvedMode := FailOnUnresolved): Result<Graph> {
     match IndexSlugs(entries, map[])
     case Err(error) => Err(error)
     case Ok(bySlug) =>
@@ -309,22 +310,28 @@ module DecisionGraph {
     case None => Err(UnknownReference(reference))
   }
 
-  /** The resolved edges that [reference] authored, of [kind] or of both kinds. */
-  function OutgoingFrom(graph: Graph, reference: string, kind: Option<EdgeKind>): Result<seq<Edge>> {
+  /** The resolved edges that [reference] authored: those of [kind], or all of them without one. */
+  function OutgoingFrom(graph: Graph, reference: string, nameonly kind: Option<EdgeKind> := None)
+    : Result<seq<Edge>>
+  {
     match EntryOf(graph, reference)
     case Err(error) => Err(error)
     case Ok(entry) => Ok(EdgesFrom(graph.edges, entry.slug, kind))
   }
 
-  /** The resolved edges that target [reference], of [kind] or of both kinds. */
-  function IncomingTo(graph: Graph, reference: string, kind: Option<EdgeKind>): Result<seq<Edge>> {
+  /** The resolved edges that target [reference]: those of [kind], or all of them without one. */
+  function IncomingTo(graph: Graph, reference: string, nameonly kind: Option<EdgeKind> := None)
+    : Result<seq<Edge>>
+  {
     match EntryOf(graph, reference)
     case Err(error) => Err(error)
     case Ok(entry) => Ok(EdgesTo(graph.edges, entry.slug, kind))
   }
 
-  /** The pending edges that [reference] authored, of [kind] or of both kinds. */
-  function PendingFrom(graph: Graph, reference: string, kind: Option<EdgeKind>): Result<seq<PendingEdge>> {
+  /** The pending edges that [reference] authored: those of [kind], or all of them without one. */
+  function PendingFrom(graph: Graph, reference: string, nameonly kind: Option<EdgeKind> := None)
+    : Result<seq<PendingEdge>>
+  {
     match EntryOf(graph, reference)
     case Err(error) => Err(error)
     case Ok(entry) => Ok(PendingEdgesFrom(graph.pendingEdges, entry.slug, kind))
@@ -332,14 +339,14 @@ module DecisionGraph {
 
   /** The slugs of the entries that entirely replace [reference], one for each edge. */
   function ObsoletedBy(graph: Graph, reference: string): Result<seq<string>> {
-    match IncomingTo(graph, reference, Some(Obsoletes))
+    match IncomingTo(graph, reference, kind := Some(Obsoletes))
     case Err(error) => Err(error)
     case Ok(edges) => Ok(Sources(edges))
   }
 
   /** The slugs of the entries that amend [reference], one for each edge. */
   function UpdatedBy(graph: Graph, reference: string): Result<seq<string>> {
-    match IncomingTo(graph, reference, Some(Updates))
+    match IncomingTo(graph, reference, kind := Some(Updates))
     case Err(error) => Err(error)
     case Ok(edges) => Ok(Sources(edges))
   }
@@ -357,8 +364,7 @@ module DecisionGraph {
       if IsObsoleted(graph.edges, entry.slug) then Ok(Superseded)
       else
         match entry.status
-        case StatusAccepted => Ok(Binding)
-        case StatusSuperseded => Ok(Binding)
+        case StatusAccepted | StatusSuperseded => Ok(Binding)
         case StatusDeprecated => Ok(Vacated)
         case StatusRejected => Ok(Rejected)
         case StatusUnsupported(text) => Err(UnsupportedStatus(text))
@@ -369,6 +375,19 @@ module DecisionGraph {
     match ForceOf(graph, reference)
     case Err(error) => Err(error)
     case Ok(force) => Ok(force == Binding)
+  }
+
+  /** What went wrong, in words for a person: it names the files or the reference at fault. */
+  function MessageOf(error: GraphError): string {
+    match error
+    case DuplicateSlug(slug, first, second) =>
+      "duplicate slug \"" + slug + "\" in \"" + first.file + "\" and \"" + second.file + "\""
+    case DuplicateReference(reference, first, second) =>
+      "duplicate reference \"" + reference + "\" in \"" + first.file + "\" and \"" + second.file + "\""
+    case UnresolvedReference(source, reference) =>
+      "\"" + source + "\" points at unknown local entry \"" + reference + "\""
+    case UnknownReference(reference) => "unknown entry reference \"" + reference + "\""
+    case UnsupportedStatus(status) => "unsupported status \"" + status + "\""
   }
 
   /** Whether one of [edges] obsoletes the entry [slug]. */
@@ -426,7 +445,7 @@ module DecisionGraph {
    * never form a cycle.
    */
   function ObsoletesCycles(graph: Graph): seq<ObsoletesCycle> {
-    CyclesInOrder(graph.entries, graph.entries, CyclesFrom(graph.edges, graph.entries, TrailStart, {}, []), {})
+    CyclesInOrder(graph.entries, CyclesFrom(graph.edges, graph.entries, TrailStart, {}, []), {})
   }
 
   /**
@@ -512,27 +531,25 @@ module DecisionGraph {
   }
 
   /**
-   * The cycles among [cycles] that have one of [candidates] and none of [reported], each with its
-   * members in the order of [entries], the whole register.
+   * The cycles among [cycles] that have one of [entries] and none of [reported], each with its
+   * members in the order of [entries].
    */
-  function {:tailrecursion} CyclesInOrder(candidates: seq<Entry>, entries: seq<Entry>,
-                                          cycles: seq<set<string>>,
+  function {:tailrecursion} CyclesInOrder(entries: seq<Entry>, cycles: seq<set<string>>,
                                           reported: set<string>): seq<ObsoletesCycle>
   {
-    if |candidates| == 0 then []
+    if |entries| == 0 then []
+    else if entries[0].slug in reported then CyclesInOrder(entries[1..], cycles, reported)
     else
-      var slug := candidates[0].slug;
-      var cycle := CycleWith(cycles, slug);
-      if slug in reported || slug !in cycle then CyclesInOrder(candidates[1..], entries, cycles, reported)
-      else
-        [ObsoletesCycle(SlugsIn(entries, cycle))]
-        + CyclesInOrder(candidates[1..], entries, cycles, reported + cycle)
+      match CycleWith(cycles, entries[0].slug)
+      case None => CyclesInOrder(entries[1..], cycles, reported)
+      case Some(cycle) =>
+        [ObsoletesCycle(SlugsIn(entries, cycle))] + CyclesInOrder(entries[1..], cycles, reported + cycle)
   }
 
-  /** The first of [cycles] that has the member [slug], or nothing. */
-  function {:tailrecursion} CycleWith(cycles: seq<set<string>>, slug: string): set<string> {
-    if |cycles| == 0 then {}
-    else if slug in cycles[0] then cycles[0]
+  /** The first of [cycles] that has the member [slug], if there is one. */
+  function {:tailrecursion} CycleWith(cycles: seq<set<string>>, slug: string): Option<set<string>> {
+    if |cycles| == 0 then None
+    else if slug in cycles[0] then Some(cycles[0])
     else CycleWith(cycles[1..], slug)
   }
 
@@ -1164,8 +1181,8 @@ module DecisionGraph {
    * holds exactly the resolved citations as edges and exactly the others as pending edges.
    */
   lemma BuiltGraphIsValid(entries: seq<Entry>, mode: UnresolvedMode)
-    requires BuildGraph(entries, mode).Ok?
-    ensures var graph := BuildGraph(entries, mode).value;
+    requires BuildGraph(entries, mode := mode).Ok?
+    ensures var graph := BuildGraph(entries, mode := mode).value;
             && graph.entries == entries
             && Valid(graph)
             && (forall edge :: edge in graph.edges <==> IsAuthoredEdge(entries, edge))
@@ -1173,7 +1190,7 @@ module DecisionGraph {
             && (mode == FailOnUnresolved ==> forall edge | edge in graph.pendingEdges :: edge.reason == CrossRegister)
   {
     IndexSpec(entries);
-    var graph := BuildGraph(entries, mode).value;
+    var graph := BuildGraph(entries, mode := mode).value;
     var authored := AuthoredEdges(entries);
     var index := graph.references;
     AuthoredEdgesSpec(entries);
@@ -1247,8 +1264,8 @@ module DecisionGraph {
    * else an unresolved reference, and always the first one in register order.
    */
   lemma BuildErrorIsFirst(entries: seq<Entry>, mode: UnresolvedMode)
-    requires BuildGraph(entries, mode).Err?
-    ensures var error := BuildGraph(entries, mode).error;
+    requires BuildGraph(entries, mode := mode).Err?
+    ensures var error := BuildGraph(entries, mode := mode).error;
             || IsSlugError(entries, error)
             || (DistinctSlugs(entries) && IsReferenceError(entries, error))
             || (mode == FailOnUnresolved && IsReferenceMissing(entries, error))
@@ -1281,16 +1298,16 @@ module DecisionGraph {
 
   /** Building succeeds exactly for a well named register whose local references all resolve, if they must. */
   lemma BuildSucceedsIff(entries: seq<Entry>, mode: UnresolvedMode)
-    ensures BuildGraph(entries, mode).Ok? <==>
+    ensures BuildGraph(entries, mode := mode).Ok? <==>
             && WellNamed(entries)
             && (mode == KeepUnresolved
                 || forall entry, kind, reference | entry in entries && reference in ReferencesOf(entry, kind) ::
                      !NamesNothing(entries, reference))
   {
     IndexSpec(entries);
-    if BuildGraph(entries, mode).Ok? {
+    if BuildGraph(entries, mode := mode).Ok? {
       AuthoredEdgesSpec(entries);
-      FirstUnresolvedSpec(entries, AuthoredEdges(entries), BuildGraph(entries, mode).value.references, mode);
+      FirstUnresolvedSpec(entries, AuthoredEdges(entries), BuildGraph(entries, mode := mode).value.references, mode);
       if mode == FailOnUnresolved {
         forall entry, kind, reference | entry in entries && reference in ReferencesOf(entry, kind)
           ensures !NamesNothing(entries, reference)
@@ -1302,7 +1319,7 @@ module DecisionGraph {
       }
     } else {
       BuildErrorIsFirst(entries, mode);
-      var error := BuildGraph(entries, mode).error;
+      var error := BuildGraph(entries, mode := mode).error;
       if IsSlugError(entries, error) {
         assert !DistinctSlugs(entries);
       } else if IsReferenceError(entries, error) {
@@ -1330,9 +1347,9 @@ module DecisionGraph {
    */
   lemma EdgesAreInAuthoredOrder(entries: seq<Entry>, mode: UnresolvedMode) returns (at: seq<(nat,
                                 EdgeKind, nat)>)
-    requires BuildGraph(entries, mode).Ok?
+    requires BuildGraph(entries, mode := mode).Ok?
     ensures ArePlaces(entries, reference => NamesAnEntry(entries, reference), at)
-    ensures var edges := BuildGraph(entries, mode).value.edges;
+    ensures var edges := BuildGraph(entries, mode := mode).value.edges;
             && |edges| == |at|
             && forall k | 0 <= k < |at| ::
                  && IsPlace(entries, at[k])
@@ -1341,7 +1358,7 @@ module DecisionGraph {
                  && LocalReference(edges[k].reference) == CitedAt(entries, at[k])
   {
     IndexSpec(entries);
-    var index := BuildGraph(entries, mode).value.references;
+    var index := BuildGraph(entries, mode := mode).value.references;
     var keep := (reference: Reference) => NamesAnEntry(entries, reference);
     var shows := (a: AuthoredEdge, edge: Edge) =>
       edge.source == a.source && edge.kind == a.kind && LocalReference(edge.reference) == a.reference;
@@ -1352,9 +1369,9 @@ module DecisionGraph {
   /** The pending edges are in authored order, one for each of the other citations. */
   lemma PendingEdgesAreInAuthoredOrder(entries: seq<Entry>,
                                        mode: UnresolvedMode) returns (at: seq<(nat, EdgeKind, nat)>)
-    requires BuildGraph(entries, mode).Ok?
+    requires BuildGraph(entries, mode := mode).Ok?
     ensures ArePlaces(entries, reference => !NamesAnEntry(entries, reference), at)
-    ensures var edges := BuildGraph(entries, mode).value.pendingEdges;
+    ensures var edges := BuildGraph(entries, mode := mode).value.pendingEdges;
             && |edges| == |at|
             && forall k | 0 <= k < |at| ::
                  && IsPlace(entries, at[k])
@@ -1364,7 +1381,7 @@ module DecisionGraph {
                  && edges[k].reason == (if CitedAt(entries, at[k]).LocalReference? then Unresolved else CrossRegister)
   {
     IndexSpec(entries);
-    var index := BuildGraph(entries, mode).value.references;
+    var index := BuildGraph(entries, mode := mode).value.references;
     var keep := (reference: Reference) => !NamesAnEntry(entries, reference);
     var shows := (a: AuthoredEdge, edge: PendingEdge) =>
       edge.source == a.source && edge.kind == a.kind && edge.reference == a.reference.text
@@ -1452,9 +1469,9 @@ module DecisionGraph {
     requires forall e | e in graph.entries :: !NamedBy(e, reference)
     ensures FindEntry(graph, reference) == None
     ensures EntryOf(graph, reference) == Err(UnknownReference(reference))
-    ensures OutgoingFrom(graph, reference, kind) == Err(UnknownReference(reference))
-    ensures IncomingTo(graph, reference, kind) == Err(UnknownReference(reference))
-    ensures PendingFrom(graph, reference, kind) == Err(UnknownReference(reference))
+    ensures OutgoingFrom(graph, reference, kind := kind) == Err(UnknownReference(reference))
+    ensures IncomingTo(graph, reference, kind := kind) == Err(UnknownReference(reference))
+    ensures PendingFrom(graph, reference, kind := kind) == Err(UnknownReference(reference))
     ensures ObsoletedBy(graph, reference) == Err(UnknownReference(reference))
     ensures UpdatedBy(graph, reference) == Err(UnknownReference(reference))
     ensures ForceOf(graph, reference) == Err(UnknownReference(reference))
@@ -1570,11 +1587,11 @@ module DecisionGraph {
   /** [OutgoingFrom] lists the edges whose source is the entry, in the order of [Graph.edges]. */
   lemma OutgoingFromLists(graph: Graph, reference: string, entry: Entry, kind: Option<EdgeKind>)
     requires FindEntry(graph, reference) == Some(entry)
-    ensures OutgoingFrom(graph, reference, kind).Ok?
+    ensures OutgoingFrom(graph, reference, kind := kind).Ok?
     ensures ListsInOrder(graph.edges,
                          (edge: Edge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
                          (edge: Edge, listed: Edge) => listed == edge,
-                         OutgoingFrom(graph, reference, kind).value)
+                         OutgoingFrom(graph, reference, kind := kind).value)
   {
     EdgesFromInOrder(graph.edges, entry.slug, kind,
                      (edge: Edge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
@@ -1584,11 +1601,11 @@ module DecisionGraph {
   /** [IncomingTo] lists the edges whose target is the entry, in the order of [Graph.edges]. */
   lemma IncomingToLists(graph: Graph, reference: string, entry: Entry, kind: Option<EdgeKind>)
     requires FindEntry(graph, reference) == Some(entry)
-    ensures IncomingTo(graph, reference, kind).Ok?
+    ensures IncomingTo(graph, reference, kind := kind).Ok?
     ensures ListsInOrder(graph.edges,
                          (edge: Edge) => edge.target == entry.slug && (kind == None || kind == Some(edge.kind)),
                          (edge: Edge, listed: Edge) => listed == edge,
-                         IncomingTo(graph, reference, kind).value)
+                         IncomingTo(graph, reference, kind := kind).value)
   {
     EdgesToInOrder(graph.edges, entry.slug, kind,
                    (edge: Edge) => edge.target == entry.slug && (kind == None || kind == Some(edge.kind)),
@@ -1598,11 +1615,11 @@ module DecisionGraph {
   /** [PendingFrom] lists the pending edges whose source is the entry, in the order of [Graph.pendingEdges]. */
   lemma PendingFromLists(graph: Graph, reference: string, entry: Entry, kind: Option<EdgeKind>)
     requires FindEntry(graph, reference) == Some(entry)
-    ensures PendingFrom(graph, reference, kind).Ok?
+    ensures PendingFrom(graph, reference, kind := kind).Ok?
     ensures ListsInOrder(graph.pendingEdges,
                          (edge: PendingEdge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
                          (edge: PendingEdge, listed: PendingEdge) => listed == edge,
-                         PendingFrom(graph, reference, kind).value)
+                         PendingFrom(graph, reference, kind := kind).value)
   {
     PendingEdgesFromInOrder(graph.pendingEdges, entry.slug, kind,
                             (edge: PendingEdge) => edge.source == entry.slug && (kind == None || kind == Some(edge.kind)),
@@ -2149,9 +2166,24 @@ module DecisionGraph {
     }
   }
 
+  /** Entries in front that are not in [slugs] make no difference. */
+  lemma SlugsInSkips(entries: seq<Entry>, slugs: set<string>, n: nat)
+    requires n <= |entries|
+    requires forall i | 0 <= i < n :: entries[i].slug !in slugs
+    ensures SlugsIn(entries[n..], slugs) == SlugsIn(entries, slugs)
+  {
+    if n > 0 {
+      SlugsInSkips(entries[1..], slugs, n - 1);
+      assert entries[1..][n - 1..] == entries[n..];
+    } else {
+      assert entries[0..] == entries;
+    }
+  }
+
   lemma CycleWithSpec(cycles: seq<set<string>>, slug: string)
-    ensures IsInOne(cycles, slug) <==> slug in CycleWith(cycles, slug)
-    ensures slug in CycleWith(cycles, slug) ==> CycleWith(cycles, slug) in cycles
+    ensures match CycleWith(cycles, slug)
+            case Some(cycle) => cycle in cycles && slug in cycle
+            case None => !IsInOne(cycles, slug)
   {
     if |cycles| > 0 {
       CycleWithSpec(cycles[1..], slug);
@@ -2182,7 +2214,7 @@ module DecisionGraph {
     requires forall cycle | cycle in cycles :: IsCycle(steps, cycle)
     requires forall cycle | cycle in cycles :: cycle <= reported || cycle !! reported
     requires forall i | 0 <= i < n && IsInOne(cycles, entries[i].slug) :: entries[i].slug in reported
-    ensures var reports := CyclesInOrder(entries[n..], entries, cycles, reported);
+    ensures var reports := CyclesInOrder(entries[n..], cycles, reported);
             && (forall report | report in reports :: IsReportOf(entries, cycles, reported, report))
             && (forall i | n <= i < |entries| && IsInOne(cycles, entries[i].slug) && entries[i].slug !in reported ::
                   exists report :: report in reports && entries[i].slug in report.members)
@@ -2192,12 +2224,13 @@ module DecisionGraph {
   {
     if n < |entries| {
       var slug := entries[n].slug;
-      var cycle := CycleWith(cycles, slug);
+      var found := CycleWith(cycles, slug);
       assert entries[n..][0] == entries[n] && entries[n..][1..] == entries[n + 1..];
       CycleWithSpec(cycles, slug);
-      if slug in reported || slug !in cycle {
+      if slug in reported || found.None? {
         CyclesInOrderSpec(entries, n + 1, steps, cycles, reported);
       } else {
+        var cycle := found.value;
         var reported' := reported + cycle;
         forall other | other in cycles ensures other <= reported' || other !! reported' {
           if m :| m in other && m in cycle {
@@ -2213,10 +2246,11 @@ module DecisionGraph {
         }
         CyclesInOrderSpec(entries, n + 1, steps, cycles, reported');
         SlugsInStartsAt(entries, cycle, n);
+        SlugsInSkips(entries, cycle, n);
         SlugsInSpec(entries, cycle);
         var head := ObsoletesCycle(SlugsIn(entries, cycle));
-        var others := CyclesInOrder(entries[n + 1..], entries, cycles, reported');
-        var reports := CyclesInOrder(entries[n..], entries, cycles, reported);
+        var others := CyclesInOrder(entries[n + 1..], cycles, reported');
+        var reports := CyclesInOrder(entries[n..], cycles, reported);
         assert reports == [head] + others;
         assert IsReportOf(entries, cycles, reported, head);
         forall report | report in others
