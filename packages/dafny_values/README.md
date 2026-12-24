@@ -22,6 +22,23 @@ not: `(-7).euclideanDiv(2)` is `-4`. There is one extension method for `int` and
 It depends on nothing but `dart:core` and runs on the Dart VM and on the web. It needs Dart 3.13
 or later (Flutter 3.47 or later), as generated packages do.
 
+## Text
+
+`ValueString` holds text as Unicode scalar values, which is what a Dafny string counts. The string
+of one emoji has length 1, where a Dart `String` counts UTF-16 code units and gives 2. It is the
+type for a library that is translated with its strings as Unicode scalar values. The translator
+does not emit it yet.
+
+- `ValueString(text)` converts a Dart `String`. It throws a `FormatException` at a lone surrogate,
+  so replace those first when the text can be ill-formed.
+- `ValueString.fromCodePoints` takes numbers, and throws an `ArgumentError` for one that is not a
+  Unicode scalar value.
+- `toString()` gives the Dart `String` back.
+- `codePoints` is the `ValueSeq<int>` to iterate. The string itself is not an `Iterable`.
+- Its operations are `length`, `[]`, `sublist`, `+`, `contains`, `isPrefixOf` and `isProperPrefixOf`.
+
+It equals only another `ValueString`, never a `String` or a `ValueSeq<int>`.
+
 ## Cost
 
 No value ever changes. Sequences share storage; sets and maps each have their own.
@@ -36,6 +53,9 @@ No value ever changes. Sequences share storage; sets and maps each have their ow
 So a loop that builds a sequence one element at a time is linear, and one that builds a set or a
 map that way is quadratic. Build a large set or map from a Dart collection in one step where you
 can: `ValueSet<T>(elements)`, `ValueMap<K, V>(entries)`.
+
+A `ValueString` slices and appends at the cost of a sequence, and each conversion from or to a
+`String` is linear.
 
 A sequence copies, in time linear in its length, in these cases:
 
@@ -67,5 +87,5 @@ ages['ada']; // 36; throws for a missing key, ages.lookup('bob') is null
 ```
 
 Put only values inside: numbers, strings, booleans, enums, records, the classes a verified package
-declares, and these collections. A Dart `List` inside a `ValueSet` compares by identity, and the
-set then no longer behaves as the verified code expects.
+declares, `ValueString` and these collections. A Dart `List` inside a `ValueSet` compares by
+identity, and the set then no longer behaves as the verified code expects.
