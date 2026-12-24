@@ -17,6 +17,7 @@ register:
   obsoleted-by: null
   updated-by:
     - a-bounded-newtype-is-an-extension-type-over-int-with-a-checking-constructor
+    - a-library-can-be-translated-with-strings-as-unicode-scalar-values
   bead: "dfd-8uk"
   legacy-id: null
 ---
