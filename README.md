@@ -117,6 +117,9 @@ tool/bootstrap.sh
 tool/build.sh
 ```
 
+With several checkouts on one machine, run `tool/bootstrap.sh --shared` first. It keeps one copy in
+`~/.cache/dafny_dart/toolchain`, and `tool/bootstrap.sh` then links to it instead of downloading.
+
 Then translate. Dafny verifies the file first:
 
 ```sh
