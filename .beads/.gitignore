@@ -65,6 +65,12 @@ dolt-pprof/
 # Backup data (auto-exported JSONL, local-only)
 backup/
 
+# Machine-local bd config: this machine's port and paths.
+config.local.yaml
+
+# The log bd appends to on every change: tracked, it would leave each clone dirty.
+interactions.jsonl
+
 # Per-project environment file (Dolt connection config, GH#2520)
 .env
 
