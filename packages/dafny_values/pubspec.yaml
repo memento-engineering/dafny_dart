@@ -2,7 +2,7 @@ name: dafny_values
 description: >-
   The value types that Dart code translated from Dafny uses: immutable
   sequences, sets and maps that compare by content, and Euclidean division.
-version: 0.1.0
+version: 0.1.1
 publish_to: none
 
 environment:
