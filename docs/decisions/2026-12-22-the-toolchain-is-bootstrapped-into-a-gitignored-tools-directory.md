@@ -17,6 +17,7 @@ register:
   updates: []
   obsoleted-by: null
   updated-by:
+    - a-checkout-links-its-toolchain-from-a-shared-cache-of-the-pinned-versions
     - the-repository-pins-dart-3-14-5-and-generated-packages-require-dart-3-13
   bead: "dfd-00y"
   legacy-id: null
