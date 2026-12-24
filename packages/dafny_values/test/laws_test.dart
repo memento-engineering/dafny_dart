@@ -11,20 +11,25 @@ final class ValueSource {
   final Random random;
 
   Object next(int depth) {
-    final kind = depth == 0 ? 0 : random.nextInt(4);
+    final kind = depth == 0 ? 0 : random.nextInt(5);
     final size = random.nextInt(3);
     return switch (kind) {
       0 => random.nextBool() ? random.nextInt(2) : 'ab'[random.nextInt(2)],
       1 => ValueSeq<Object>([for (var i = 0; i < size; i++) next(depth - 1)]),
       2 => ValueSet<Object>([for (var i = 0; i < size; i++) next(depth - 1)]),
-      _ => ValueMap<Object, Object>({
+      3 => ValueMap<Object, Object>({
         for (var i = 0; i < size; i++) next(depth - 1): next(depth - 1),
       }),
+      // The elements are 0 and 1, which a sequence often holds too, so that a
+      // string which equals such a sequence is caught.
+      _ => ValueString.fromCodePoints([
+        for (var i = 0; i < size; i++) random.nextInt(2),
+      ]),
     };
   }
 
   /// The same value built another way: sets and maps in a new order,
-  /// sequences as slices of longer ones, maps entry by entry.
+  /// sequences and strings as slices of longer ones, maps entry by entry.
   Object rebuilt(Object value) {
     switch (value) {
       case ValueSeq<Object?>():
@@ -41,6 +46,9 @@ final class ValueSource {
           map = map.withEntry(key, 'old').withEntry(key, rebuilt(entry.value!));
         }
         return map;
+      case ValueString():
+        return ValueString.fromCodePoints([9, ...value.codePoints, 9])
+            .sublist(1, value.length + 1);
       default:
         return value;
     }
@@ -62,6 +70,8 @@ String canonical(Object? value) {
           '${canonical(e.key)}=>${canonical(e.value)}',
       ]..sort();
       return 'map(${parts.join(',')})';
+    case ValueString():
+      return 'string(${value.codePoints.join(',')})';
     case String():
       return "'$value'";
     default:
@@ -167,6 +177,59 @@ void main() {
       expect((a + b).sublist(0, a.length), a);
       expect((a + b).sublist(a.length), b);
     }
+  });
+
+  test('strings behave like lists of code points', () {
+    const alphabet = [0x61, 0x62, 0x1F600];
+    final random = Random(9);
+    List<int> draw() => [
+      for (var n = random.nextInt(8); n > 0; n--) alphabet[random.nextInt(3)],
+    ];
+    bool isPrefix(List<int> a, List<int> b) {
+      if (a.length > b.length) return false;
+      for (var i = 0; i < a.length; i++) {
+        if (a[i] != b[i]) return false;
+      }
+      return true;
+    }
+
+    void check(ValueString string, List<int> list) {
+      expect(string.codePoints.toList(), list);
+      expect(string.length, list.length);
+      expect([for (var n = 0; n < string.length; n++) string[n]], list);
+      for (final codePoint in alphabet) {
+        expect(string.contains(codePoint), list.contains(codePoint));
+      }
+      final copy = ValueString(string.toString());
+      expect(copy == string, isTrue);
+      expect(copy.hashCode, string.hashCode);
+    }
+
+    var properPrefixes = 0;
+    for (var i = 0; i < 2000; i++) {
+      final x = draw();
+      final a = ValueString.fromCodePoints(x);
+      final start = random.nextInt(x.length + 1);
+      final end = start + random.nextInt(x.length - start + 1);
+      final more = draw();
+      final (b, y) = switch (random.nextInt(3)) {
+        0 => (a.sublist(start, end), x.sublist(start, end)),
+        1 => (a + ValueString.fromCodePoints(more), [...x, ...more]),
+        _ => (ValueString.fromCodePoints(more), more),
+      };
+      check(a, x);
+      check(b, y);
+      check(a + b, [...x, ...y]);
+      check(b + a, [...y, ...x]);
+      for (final (s, t, p, q) in [(a, b, x, y), (b, a, y, x)]) {
+        final proper = isPrefix(p, q) && p.length < q.length;
+        expect(s.isPrefixOf(t), isPrefix(p, q), reason: '$p, $q');
+        expect(s.isProperPrefixOf(t), proper, reason: '$p, $q');
+        if (proper) properPrefixes++;
+      }
+    }
+    // Guards the test itself: the draws must often be proper prefixes.
+    expect(properPrefixes, greaterThan(100));
   });
 
   test('sets behave like Dart sets and obey the algebra', () {
