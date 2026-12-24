@@ -19,8 +19,28 @@ The package also has Euclidean division, which is what Dafny's `/` means and wha
 not: `(-7).euclideanDiv(2)` is `-4`. There is one extension method for `int` and one for `BigInt`. The getter
 `withoutNegativeZero` keeps the zero of a product plain on the web, where `0 * -5` is `-0.0`.
 
-It depends on nothing but `dart:core` and runs on the Dart VM and on the web. It needs Dart 3.13
-or later (Flutter 3.47 or later), as generated packages do.
+## Exact fractions
+
+`Rational` is an exact fraction of two `BigInt`s. That is what Dafny's `real` is and what a
+`double` is not: one third times three is exactly one. The translator still refuses `real`, so no
+generated signature shows the type yet.
+
+```dart
+final third = Rational(BigInt.one, BigInt.from(3));
+third * Rational.fromInt(3) == Rational.fromInt(1); // true
+```
+
+- **`Rational.fromDouble(d)` is exact.** It gives the number the double holds, not the decimal it
+  was written as: `0.1` becomes `3602879701896397/36028797018963968`. One tenth is
+  `Rational(BigInt.one, BigInt.from(10))`. NaN and the infinities throw an `ArgumentError`, and
+  negative zero becomes zero.
+- **`toDouble()` rounds, once,** to the nearest double, and to the even one of two that are equally
+  near. A value too large for a double gives an infinity, and one too close to zero gives a zero.
+
+## Platforms
+
+The package depends on nothing but `dart:core` and runs on the Dart VM and on the web. It needs
+Dart 3.13 or later (Flutter 3.47 or later), as generated packages do.
 
 ## Cost
 
@@ -66,6 +86,6 @@ known.contains('ada'); // true
 ages['ada']; // 36; throws for a missing key, ages.lookup('bob') is null
 ```
 
-Put only values inside: numbers, strings, booleans, enums, records, the classes a verified package
-declares, and these collections. A Dart `List` inside a `ValueSet` compares by identity, and the
-set then no longer behaves as the verified code expects.
+Put only values inside: numbers, `Rational`, strings, booleans, enums, records, the classes a
+verified package declares, and these collections. A Dart `List` inside a `ValueSet` compares by
+identity, and the set then no longer behaves as the verified code expects.
