@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Verifies a Dafny file and emits Dart: tool/translate.sh <input.dfy> <output-stem> [dafny options]
 # Writes <output-stem>.dart, formatted. On any failure no such file remains, not even an older one.
+# A file that already holds the result is not written again, so a run that changes nothing leaves it untouched.
 # Pass --no-verify to skip the proof (tests of the translator only). The Dart then says so.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
@@ -15,12 +16,18 @@ case "$input" in
 esac
 dart_file="$stem.dart"
 
-rm -f "$dart_file"
+work=""
+finished=0
+cleanup() {
+  if [ -n "$work" ]; then rm -rf "$work"; fi
+  if [ "$finished" -eq 0 ]; then rm -f "$dart_file"; fi
+}
+trap cleanup EXIT
+
 # Dafny takes everything after the last dot of --output for an extension, so a stem such as
 # decision_graph.g would lose its `.g`. It writes to a plain name in a scratch directory instead.
 mkdir -p "$DAFNY_DART_ROOT/.tools/scratch"
 work="$(mktemp -d "$DAFNY_DART_ROOT/.tools/scratch/translate.XXXXXX")"
-trap 'rm -rf "$work"' EXIT
 
 # Without --verify-included-files, Dafny compiles an included file and never says it was not verified.
 dafny build -t:dart "$input" --plugin "$DAFNY_DART_ROOT/translator/bin/DafnyDart.dll" \
@@ -28,4 +35,5 @@ dafny build -t:dart "$input" --plugin "$DAFNY_DART_ROOT/translator/bin/DafnyDart
 
 # Through stdin, so that no analysis_options.yaml near the output can change the format.
 dart format --language-version="$language_version" --page-width="$page_width" <"$work/library.dart" >"$work/formatted.dart"
-mv "$work/formatted.dart" "$dart_file"
+if ! cmp -s "$work/formatted.dart" "$dart_file"; then mv "$work/formatted.dart" "$dart_file"; fi
+finished=1
