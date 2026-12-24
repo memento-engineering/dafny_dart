@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Regenerates every committed generated file: tool/generate.sh
-# CI runs it and then `git diff --exit-code`. Each spec is verified first, and a failure stops the run.
+# tool/check_generated.sh runs it and fails when it changes a file.
+# Each spec is verified first, and a failure stops the run.
 set -euo pipefail
 . "$(dirname "$0")/env.sh"
 root="$DAFNY_DART_ROOT"
