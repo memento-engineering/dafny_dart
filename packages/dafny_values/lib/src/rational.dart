@@ -33,7 +33,37 @@ final class Rational implements Comparable<Rational> {
   /// Creates the fraction that is the integer [value].
   Rational.fromInt(int value) : this.fromBigInt(BigInt.from(value));
 
+  /// Creates the fraction that is exactly [value].
+  ///
+  /// Every finite double is a fraction whose denominator is a power of two,
+  /// and the result is that fraction. It is not the decimal the double was
+  /// written as: `Rational.fromDouble(0.1)` is
+  /// `3602879701896397/36028797018963968` and not one tenth, which is
+  /// `Rational(BigInt.one, BigInt.from(10))`.
+  ///
+  /// Negative zero gives zero. Throws an [ArgumentError] when [value] is not
+  /// a number or is infinite.
+  factory Rational.fromDouble(double value) {
+    if (!value.isFinite) {
+      throw ArgumentError.value(value, 'value', 'must be finite');
+    }
+    if (value == value.truncateToDouble()) {
+      return Rational.fromBigInt(BigInt.from(value));
+    }
+    // Multiplying by a power of two only moves the exponent, so both products
+    // are exact. Every finite double times 2^1074 is an integer, and one that
+    // needs the second product is below 2^-480, so it cannot overflow.
+    final scaled = value * _scale.toDouble();
+    if (scaled == scaled.truncateToDouble()) {
+      return Rational(BigInt.from(scaled), _scale);
+    }
+    return Rational(BigInt.from(scaled * _scale.toDouble()), _scale * _scale);
+  }
+
   Rational._(this.numerator, this.denominator);
+
+  /// 2^537. Its square is 2^1074, the denominator of the smallest double.
+  static final BigInt _scale = BigInt.one << 537;
 
   /// The integer above the line. It carries the sign of the fraction.
   final BigInt numerator;
@@ -106,6 +136,52 @@ final class Rational implements Comparable<Rational> {
   BigInt toBigInt() {
     if (!isInteger) throw StateError('$this is not an integer');
     return numerator;
+  }
+
+  /// The double nearest to this fraction.
+  ///
+  /// It rounds once, as IEEE 754 does: to the nearest double, and to the one
+  /// with an even significand when two are equally near. So
+  /// `Rational.fromDouble(d).toDouble()` is `d`, except that negative zero
+  /// comes back as `0.0`.
+  ///
+  /// The result can be an infinity or a zero for a fraction that is neither:
+  /// infinity at 2^1024 - 2^970 and above, and zero at 2^-1075 and below.
+  /// Negative fractions mirror this, and a negative one that rounds to zero
+  /// gives `-0.0`. Zero itself gives `0.0`.
+  double toDouble() {
+    if (numerator == BigInt.zero) return 0;
+    final magnitude = _nearestDouble(numerator.abs(), denominator);
+    return numerator.isNegative ? -magnitude : magnitude;
+  }
+
+  /// The double nearest to [n] / [d], for a positive [n] and [d].
+  static double _nearestDouble(BigInt n, BigInt d) {
+    // The largest power of two that is not above n / d: 2^k or 2^(k - 1).
+    final k = n.bitLength - d.bitLength;
+    final reachesK = k < 0 ? n << -k >= d : n >= d << k;
+    final exponent = reachesK ? k : k - 1;
+
+    // The result is q * 2^e, where q has 53 bits, or fewer for a subnormal.
+    final e = exponent < -1022 ? -1074 : exponent - 52;
+    final dividend = e < 0 ? n << -e : n;
+    final divisor = e < 0 ? d : d << e;
+    final quotient = dividend ~/ divisor;
+    final rest = dividend.remainder(divisor);
+    final half = (rest << 1).compareTo(divisor);
+    final roundsUp = half > 0 || (half == 0 && quotient.isOdd);
+    final q = roundsUp ? quotient + BigInt.one : quotient;
+
+    // The largest double is just below 2^1024, so a value that rounds to
+    // 2^1024 or more overflows.
+    if (q.bitLength + e > 1024) return double.infinity;
+    if (e >= 0) return (q << e).toDouble();
+    // Two exact steps, because 2^1074 itself is not a finite double.
+    final a = -e ~/ 2;
+    final b = -e - a;
+    return q.toDouble() /
+        (BigInt.one << a).toDouble() /
+        (BigInt.one << b).toDouble();
   }
 
   /// Whether [other] is a [Rational] of the same value.
