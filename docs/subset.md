@@ -2145,8 +2145,11 @@ All three collections have `==` and `hashCode` by content, cache their hash, and
 insertion order. `ValueSeq.+` shares the storage of the sequence it starts from, so a loop that adds to its own last
 result takes amortised constant time per element; it copies, and is linear in the size of the
 result, when that sequence was already continued by another. `ValueSeq.sublist` is a view and
-copies nothing. `ValueSet.union`, `intersection`, `difference` and `ValueMap.withEntry` copy, so
-they are linear in the size of the result.
+copies nothing. Adding a new element with `ValueSet.union`, or a new key with `ValueMap.withEntry`,
+follows a short path through a trie and does not copy the rest when it adds to the last result of a
+loop; a second addition to the same set or map copies the order of its elements once. `union` pays
+that path for each element of its right operand. `withEntry` of a key that is present,
+`intersection` and `difference` are linear in the size of the collection they start from.
 
 Why the name: it says what the package holds, the value types of translated Dafny, to someone who
 finds it on pub.dev. It is not `dafny_runtime`, the name Dafny's own complete runtimes use, because
@@ -2181,9 +2184,10 @@ this package serves a subset and is not Dafny's.
   length. A function that still calls itself can overflow the stack on a large input, and its doc
   comment says so: `Recursive: a large input can overflow the stack.` A function that calls such a
   function does not repeat the note, and functions that call each other in a cycle have none.
-- **Copying costs for sets and maps.** A function that appends one element per step to a sequence
-  is linear in the size of its result. One that adds to a set or updates a map once per step copies
-  the collection each time and is quadratic.
+- **Adding to a set or a map is cheap, and other changes are not.** A function that adds one new
+  element or key per step to its own last result does not copy the rest, for a set and a map as for
+  a sequence. Replacing the value under a key, `intersection` and `difference` are linear in the
+  size of the collection, so a function that does one of them once per step can take quadratic time.
 
 ## Deferred
 

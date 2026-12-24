@@ -35,10 +35,11 @@ with it, which is why the rule should be short.
   loops, mutation, I/O, reals, and string length and indexing. See [the subset](subset.md).
 - **A boundary.** Your Dart converts values on the way in and on the way out. Sequences, sets and
   maps cross as the value types in `dafny_values`.
-- **Some speed.** Generated collections are immutable, so building a set or a map one element at
-  a time copies it each time, and plain `int` is a `BigInt`. Some recursion becomes a loop and some does not,
-  and what stays recursive can overflow the stack on a large input. This is fine for rules and
-  poor for hot loops over large data.
+- **Some speed.** Generated collections are immutable. Adding one element to a set or a map
+  does not copy the rest, but each step still allocates and costs more than a mutable Dart
+  collection, and removing an element or replacing a value copies. Plain `int` is a `BigInt`. Some
+  recursion becomes a loop and some does not, and what stays recursive can overflow the stack on a
+  large input. This is fine for rules and poor for hot loops over large data.
 - **A recent Dart.** A verified package needs Dart 3.13 or later (Flutter 3.47 or later).
 - **Slower change.** Changing proven code means changing its proof. Logic that still moves every
   week will fight you.
