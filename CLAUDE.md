@@ -25,6 +25,8 @@ tool/bootstrap.sh                     # once: Dafny 4.11.0, the .NET 8 SDK and D
 tool/bootstrap.sh --shared            # optional: one copy in ~/.cache, which each checkout's bootstrap then links
 tool/build.sh                         # build translator/bin/DafnyDart.dll
 tool/translate.sh in.dfy out/stem     # verify, then write out/stem.dart (the directory must exist)
+tool/gate.sh                          # every check CI runs (needs node on PATH)
+tool/check_generated.sh               # the regeneration check of the gate alone: fails when a generated file is stale
 . tool/env.sh && dafny verify in.dfy  # the pinned dafny, dotnet and dart on PATH (bash only)
 ```
 

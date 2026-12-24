@@ -115,6 +115,8 @@ nothing is installed system-wide:
 ```sh
 tool/bootstrap.sh
 tool/build.sh
+tool/gate.sh              # only for changing this repository: runs every check CI runs (needs node)
+tool/check_generated.sh   # only for changing this repository: fails when a generated file is stale
 ```
 
 With several checkouts on one machine, run `tool/bootstrap.sh --shared` first. It keeps one copy in
@@ -156,7 +158,7 @@ dart run skills@ get
 | [`examples/histories`](examples/histories) | a small proven package, built step by step in [the guide](docs/writing-a-verified-package.md) |
 | [`skills/`](skills) | agent skills for deciding what to verify and writing a verified package |
 | `translator/` | the translator, a Dafny plugin written in C# |
-| `tool/` | setup, build and translate scripts |
+| `tool/` | setup, build, translate and check scripts |
 
 ## License
 
