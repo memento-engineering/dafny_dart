@@ -324,7 +324,11 @@ Dart as revealed ones.
 - a `requires` clause on a public function, and
 - a parameter of a public function whose type contains `nat`. "Contains" looks through type
   arguments, tuple components, type synonyms and the fields of the datatypes it meets, at any
-  depth. A Dart caller could pass `BigInt.from(-1)` where the proof assumed `0 <= n`.
+  depth. A Dart caller could pass `BigInt.from(-1)` where the proof assumed `0 <= n`; and
+- with [`--code-points`](#with---code-points), a parameter of a public function whose type contains
+  `char`, in the same sense. A `char` is an `int` in Dart, and a caller could pass one that is no
+  Unicode scalar value, such as `-1` or `0xD800`, where the proof assumed one. Take a string, or make
+  the function private. A string is allowed, because a `ValueString` holds only scalar values.
 
 A bounded newtype is allowed in a public parameter. Its Dart type is made through a constructor
 that checks the range; see [Bounded newtypes](#bounded-newtypes). Result types are never
@@ -407,7 +411,7 @@ of the runtime package are never exported. A library without such a public signa
 
 Cases: `erasure`, `modules`, `exports_extend`, `exports_provides`, `runtime_export`,
 `runtime_export_code_points`, `reals`, `strings_code_points`, `refuse_public_requires`,
-`refuse_nat_parameter`.
+`refuse_nat_parameter`, `refuse_code_points_char_parameter`.
 
 ## Types
 
@@ -417,6 +421,7 @@ Cases: `erasure`, `modules`, `exports_extend`, `exports_provides`, `runtime_expo
 | `int`, `nat` | `BigInt` |
 | `real` | `Rational`, an exact fraction |
 | a bounded `newtype N` | `N`, an extension type over `int` |
+| `char` | `int`, a Unicode scalar value, with `--code-points` only |
 | `string`, `seq<char>` | `String`; with [`--code-points`](#with---code-points), `ValueString` |
 | `seq<T>` | `ValueSeq<T>` |
 | `set<T>` | `ValueSet<T>` |
@@ -426,12 +431,39 @@ Cases: `erasure`, `modules`, `exports_extend`, `exports_provides`, `runtime_expo
 | `type S = T` | `S`, a typedef |
 | a type parameter `T` | `T` |
 
-Every other type is refused: `char` outside `seq<char>`, bitvectors, `ORDINAL`, `multiset`,
+Every other type is refused: without `--code-points` a `char` outside `seq<char>`, bitvectors, `ORDINAL`, `multiset`,
 `iset`, `imap`, arrays, classes, traits, function types, subset types other than `nat`, abstract
 types, codatatypes and a newtype over `real`.
 
-`char` is refused even as a type argument, which also stops a generic function over `seq<T>` from
-being given a string: `seq<char>` is `String` or `ValueString` in Dart and not a `ValueSeq`.
+**`char` as a type argument.** Without `--code-points`, `char` is refused as a type argument too. With
+the option it is one like any other, `Option<char>` being `Option<int>`, except for an element
+parameter. A type parameter `T` of a function or a datatype is an *element parameter* when a
+parameter type, the result type or a field type of that declaration contains
+
+- `seq<T>`, or
+- a datatype to which `T` itself is given as the argument of an element parameter.
+
+"Contains" looks through type arguments, tuple components, collections and type synonyms. Ghost
+parameters and ghost fields do not count.
+
+```dafny
+datatype Box<T> = Box(items: seq<T>)                  // T is an element parameter
+datatype Shelf<T> = Bare | Stacked(box: Box<T>)       // and so it is here, through Box
+function Head<T>(items: seq<T>, fallback: T): T { if |items| == 0 then fallback else items[0] }  // and here
+datatype Option<T> = None | Some(value: T)            // here it is not
+```
+
+`char`, under any synonym, is refused as the type argument of an element parameter: `Box<char>`,
+`Shelf<char>` and `Head(text, ' ')` on a string. Generic Dart holds a `seq<T>` as a `ValueSeq<T>`,
+and a `seq<char>` is a `ValueString`, which is no `ValueSeq`. The translator does not convert between
+the two, because a conversion copies the text and nothing in the Dafny would show it. Write the
+function or the datatype for `string`. Every other type argument that holds a `char` is compiled: a
+`seq<T>` with `string` or `(char, char)` for `T` is a `ValueSeq` of that type.
+
+The body of a function does not count. A sequence of `T` that stays inside generic code is a
+`ValueSeq<int>` from beginning to end when `T` is `char`, so it never meets a string.
+
+Cases: `strings_inspect`, `refuse_char`, `refuse_code_points_char_type_argument`.
 
 ## Datatypes
 
@@ -871,7 +903,8 @@ a type parameter among its type arguments; for the same reason a constructor cal
 parameter among its type arguments; a tuple; another parameter; a function call; and an operator.
 
 With `--code-points` no default value may be a string or hold one, the empty string included, because
-a `ValueString` is no Dart constant; see [With --code-points](#with---code-points).
+a `ValueString` is no Dart constant; see [With --code-points](#with---code-points). A character
+literal is no default value either, with the option too: the list above is closed, and it is not on it.
 
 **Calls.** A call lists the compiled arguments in the order of the parameters, also when the Dafny
 names them in another order: `Join(second := "y", first := "x")` is `join('x', 'y')`. An argument
@@ -897,7 +930,8 @@ Cases: every case with `expected.dart`; `strings` has no module; `modules` has t
 `refuse_default_type_parameter`, `refuse_default_type_parameter_synonym`,
 `refuse_field_default_type_parameter`, `refuse_real_default`, `refuse_real_field_default`,
 `defaults_code_points`, `refuse_code_points_default`, `refuse_code_points_empty_default`,
-`refuse_code_points_field_default`, `refuse_code_points_default_constant`.
+`refuse_code_points_field_default`, `refuse_code_points_default_constant`,
+`refuse_code_points_char_default`.
 
 ## if, let and the shape of a body
 
@@ -1007,6 +1041,7 @@ statement form each case is `case pattern:` followed by its statements.
 | a constructor of an enum, `Red` | `.red`, or `Light.red` where the short form is not used; see [Dot shorthands](#dot-shorthands) |
 | the constructor of a one-constructor datatype | an object pattern on the class |
 | a literal `true`, `"text"`, or an integer of a bounded newtype | the same literal |
+| a character `'{'`, with [`--code-points`](#with---code-points) | `0x7B /* { */`, as the literal is written elsewhere |
 | `_` | `_` |
 | a variable `x` | `final x`, or `_` when the compiled body never uses it |
 | a tuple `(p, q)` | a record pattern `(p, q)` |
@@ -1052,6 +1087,10 @@ compile. A `match` that becomes such a statement is refused, unless its last cas
 by itself: `case _`, a variable, or a pattern of those such as `case Row(name, _)`. Otherwise move the
 case bodies that need a `let` into functions, which makes the `match` a `switch` expression.
 
+Literals never make a `match` complete, except `true` with `false`. A `match` on a character, as one on
+a bounded newtype or a string, needs a wildcard or a variable for the rest, because to Dart a
+character is any `int`.
+
 Dafny accepts a `match` that leaves a constructor out when it can prove the constructor
 cannot occur. Dart cannot know that, so such a `match` is refused, with the missing constructor in
 the message.
@@ -1067,7 +1106,7 @@ code, and its own C# backend then takes the wrong case.
 **Refused patterns.** A literal of type `int` or `nat`: Dart has no constant `BigInt`, so the
 literal cannot be a pattern. Compare with `if`, or match on a bounded newtype.
 
-Cases: `match_patterns`, `datatype_generic` and `datatype_recursive` (nested patterns), `tuples`,
+Cases: `match_patterns`, `strings_inspect`, `datatype_generic` and `datatype_recursive` (nested patterns), `tuples`,
 `let_if` and `match_statements` (statement form), `ghost_field_patterns`, `refuse_missing_case`,
 `refuse_int_literal_pattern`, `refuse_ghost_field_pattern`, `refuse_ghost_field_constructor`,
 `refuse_match_statement_record`, `refuse_match_statement_tuple`, `refuse_bare_constructor_pattern`.
@@ -1451,7 +1490,10 @@ public constructor of a bounded newtype.
   the runtime package. A product needs it unless the range of the newtype has no negative values or
   one factor is a positive literal. A sum needs it only when both sides do, and a difference only
   when its left side does, so `a * b + 1` stays as it is.
-
+- The same goes for a product that is converted. `(a * b) as char` is `(a * b).withoutNegativeZero`,
+  and `((a * b) as int) as N` and `((a * b) as char) as N` are both
+  `N._((a * b).withoutNegativeZero)`. The conversions between a product and the newtype or `char` it
+  ends as leave no trace in the Dart, so the call stands where the result becomes one of the two.
 - The public constructor of a bounded newtype whose range holds zero passes its argument through
   `withoutNegativeZero`; see [Bounded newtypes](#bounded-newtypes).
 
@@ -1496,7 +1538,7 @@ An `int`-typed expression is *small* when it is
 - an *atom*: an integer literal of magnitude at most 2^31−1, or the cardinality `|c|` of a
   sequence, set or map; or
 - `atom + atom` or `atom - atom`; or
-- `x as int` where `x` has a bounded newtype type.
+- `x as int` where `x` has a bounded newtype type, or is a `char`.
 
 The *native form* of a small expression is the same expression on Dart `int`s: the literal,
 `c.length`, their sum or difference, or `x`. It cannot overflow: no collection has anywhere near
@@ -1536,13 +1578,23 @@ and it is what a reviewer would write.
 | `x as real`, `x` of a bounded newtype | `Rational.fromInt(x)` |
 | `r as int`, `r` of type `real` | `r.toBigInt()` |
 | `r as N`, `r` of type `real` | `N._(r.toBigInt().toInt())` |
+| `c as int`, `c` of type `char` | `BigInt.from(c)`, or `c` where the native form is used |
+| `c as N` | `N._(c)`, or `c` inside arithmetic and comparisons |
+| `n as char`, `n` of type `int` | `n.toInt()`, or the native form when `n` is small |
+| `x as char`, `x` of a bounded newtype | `x`; a product goes through `withoutNegativeZero` |
+| `c as real` | `Rational.fromInt(c)` |
+| `r as char`, `r` of type `real` | `r.toBigInt().toInt()` |
 
-Dafny proves that every conversion to a newtype is in range, so none of them checks. It also proves
+The rows with `char` need [`--code-points`](#with---code-points). A `char` converts as a bounded newtype
+does and has no wrapper, because its Dart type is `int` itself.
+
+Dafny proves that every conversion to a newtype or to `char` is in range, so none of them checks. It also proves
 that a `real` converted to an integer is whole; `r.Floor` is the way to round. A length converted to
 `real` is an `int` like any other: `|s| as real` is `Rational.fromBigInt(BigInt.from(s.length))`.
 Every other conversion, and every type test with `is`, is refused.
 
-Cases: `integers_bounded`, `integers_big`, `lengths`, `negative_zero`, `newtype_ranges`, `reals`.
+Cases: `integers_bounded`, `integers_big`, `lengths`, `negative_zero`, `newtype_ranges`, `reals`,
+`strings_inspect`.
 
 ## Reals
 
@@ -1606,8 +1658,9 @@ give the same string.
 
 Refused: `|s|`, `s[i]`, slices, `c in s`, and the prefix comparisons `<` and `<=`. Dafny counts
 Unicode scalar values and Dart counts UTF-16 code units, so a length or an index would mean
-different things. `char` is refused altogether. The translator needs Dafny's default
-`--unicode-char` setting.
+different things. `char` is refused for the same reason. All of this is refused in a library without
+the option `--code-points`; [with it](#with---code-points) a string counts as Dafny does, and
+everything in this paragraph is compiled. The translator needs Dafny's default `--unicode-char` setting.
 
 **Literals.** The translator takes the value of the literal, after Dafny's own escapes and
 whatever the form (ordinary or verbatim `@"..."`), and writes it again as a single-quoted Dart
@@ -1687,9 +1740,78 @@ there and a `ValueString` is none:
 The option changes nothing for a default value of another type, one that is a sequence of strings
 among them.
 
-Taking a string apart stays refused for now: `|s|`, `s[i]`, slices, `c in s`, `<` and `<=`, and so
-does `char`. The reason is another one than without the option: a `ValueString` counts as Dafny does,
-and the translator does not yet write these operations.
+**Taking a string apart.** A `ValueString` counts what Dafny counts, so a string can be measured, indexed
+and cut:
+
+| Dafny | Dart |
+|---|---|
+| `\|s\|` | `s.length`; see [Lengths](#lengths-and-other-integers-that-stay-native) |
+| `s[i]` | `s[i]`, an `int` |
+| `s[i..]`, `s[..j]`, `s[i..j]` | `s.sublist(i)`, `s.sublist(0, j)`, `s.sublist(i, j)` |
+| `c in s`, `c !in s` | `s.contains(c)`, `!s.contains(c)` |
+| `s <= t` | `s.isPrefixOf(t)` |
+| `s < t` | `s.isProperPrefixOf(t)` |
+| `[c]`, `['a', c]` | `ValueString.fromCodePoints([c])`, `ValueString.fromCodePoints([0x61 /* a */, c])` |
+| `c == d`, `c != d`, `c < d`, `c <= d`, `c > d`, `c >= d` on characters | the same operators on `int` |
+
+Dafny has no `>` and `>=` on strings. Why the two prefix tests are methods: `<` on strings reads as
+alphabetical order to a Dart reader.
+
+**Characters.** A `char` is an `int` that holds the Unicode scalar value, because Dart has no type for a
+character and the elements of a `ValueString` are such integers. A literal is written in hexadecimal
+without padding, and one from U+0021 to U+007E has the character beside it in a comment, whatever way
+the Dafny spells it: `'{'` is `0x7B /* { */`, `' '` is `0x20`, `'\n'` is `0xA` and `'\U{1F600}'` is
+`0x1F600`. Why the comment: a person has to accept the Dart in review, and nobody can review a parser
+that is full of bare numbers.
+
+```dafny
+function Bracketed(text: string): string { ['['] + text + [']'] }
+
+function Skip(text: string): string {
+  if |text| == 0 then text else
+    match text[0]
+    case ' ' | '\n' => text[1..]
+    case '{' => "open"
+    case _ => text
+}
+```
+
+```dart
+ValueString bracketed(ValueString text) =>
+    ValueString.fromCodePoints([0x5B /* [ */]) +
+    text +
+    ValueString.fromCodePoints([0x5D /* ] */]);
+
+ValueString skip(ValueString text) {
+  if (text.isEmpty) {
+    return text;
+  }
+  return switch (text[0]) {
+    0x20 || 0xA => text.sublist(1),
+    0x7B /* { */ => ValueString('open'),
+    _ => text,
+  };
+}
+```
+
+A display checks its numbers when it runs, like every other way to make a `ValueString` from outside
+the package. The check never fails in generated code, because Dafny proved that each is a character.
+
+A `set<char>` is a `ValueSet<int>`, and a map with `char` keys a `ValueMap` with `int` keys. Quantifiers
+and set comprehensions range over them as over any other. A `seq<char>` is always the string type and
+never a `ValueSeq<int>`, also when the element type is a synonym of `char` that another module only
+provides. That is why `char` is refused as some type arguments; see [Types](#types). The conversions
+are under [Conversions](#conversions), and a public function takes no `char`; see
+[Public and private](#public-and-private).
+
+What stays refused with the option:
+
+- `+` and `-` on characters, which are deferred. Convert to `int` and back: `(c as int + 1) as char`;
+- a string as the range of a quantifier or a set comprehension, which is deferred. Write a recursive
+  function over the index;
+- `s[..]`, which is `s`, as for a sequence;
+- a character as a default value, because the list of [default values](#parameters) is closed;
+- the string literals as patterns and the string defaults named above.
 
 What it costs: a caller converts text at the boundary. `ValueString(text)` makes one from a Dart
 `String` and throws a `FormatException` on a lone surrogate, because Dafny's proofs take every
@@ -1698,11 +1820,13 @@ in the length of the text. So use the option for a library that has to look at c
 it out for one that only compares and joins strings.
 
 Cases: `strings`, `strings_empty`, `refuse_string_length`, `refuse_char`, `strings_code_points`,
+`strings_inspect`,
 `value_string_name`, `refuse_code_points_literal_pattern`, `refuse_code_points_default`,
 `refuse_code_points_empty_default`, `refuse_code_points_field_default`,
-`refuse_code_points_default_constant`, `refuse_code_points_string_length`,
-`refuse_code_points_string_index`, `refuse_code_points_string_slice`,
-`refuse_code_points_string_membership`, `refuse_code_points_string_comparison`,
+`refuse_code_points_default_constant`, `refuse_code_points_string_quantifier`,
+`refuse_code_points_char_parameter`, `refuse_code_points_char_arithmetic`,
+`refuse_code_points_char_default`, `refuse_code_points_char_type_argument`,
+`refuse_code_points_char_duplicate_key`,
 `defaults_code_points`, `runtime_export_code_points`.
 
 ## Sequences, sets and maps
@@ -1770,7 +1894,8 @@ and `union`, `intersection` and `difference` are the names Dart's own `Set` uses
 
 A display that has one constant key twice is refused, because Dart reports it: a string, a `bool`, a
 constructor without fields, or a tuple of those. With `--code-points` a string is no Dart constant, so
-a display with one string twice is translated, and the last entry counts, as in Dafny.
+a display with one string twice is translated, and the last entry counts, as in Dafny. A character
+literal is a constant there, and two spellings of one character are one key.
 
 `m[k]` returns `V` and never null, unlike Dart's `Map`. Dafny proved the key is present.
 
@@ -1782,7 +1907,8 @@ of the literal, of the source of a comprehension, or of the left operand and the
 never depends on hash codes, so one program gives one order on every run and every platform. Two
 equal sets built in different orders may iterate differently; they are still equal and hash alike.
 
-Cases: `sequences`, `sets`, `maps`, `lengths`, `refuse_duplicate_key`.
+Cases: `sequences`, `sets`, `maps`, `lengths`, `strings_inspect`, `refuse_duplicate_key`,
+`refuse_code_points_char_duplicate_key`.
 
 ## Quantifiers and set comprehensions
 
@@ -1797,6 +1923,8 @@ A quantifier is compiled when its one bound variable is drawn from a collection.
 | `set x <- c \| P` | `ValueSet<T>([for (final x in c) if (P) x])` |
 
 `c` is a sequence or a set. It may also be a map, which Dafny reads as its keys: `c.keys` in Dart.
+`c` is never a string, with `--code-points` either: write a recursive function over the index. It is
+deferred, and without the option it could not be right, because Dart would go through code units.
 `T` is the element type of the result. A variable that neither `P` nor `f` uses is written `_` in a
 set comprehension.
 
@@ -1824,7 +1952,7 @@ and is accepted too. Quantifiers nest.
 
 Refused: a quantifier without a collection, such as `forall i :: 0 <= i < |s| ==> P`; more than
 one bound variable; a `forall` or `exists` with a further range after `|`; a bound variable whose
-declared type is narrower than the element type; map comprehensions; `seq(n, f)`.
+declared type is narrower than the element type; a string as the collection; map comprehensions; `seq(n, f)`.
 
 Why this form only: it is the one form whose Dart is obviously the same computation. The body of a
 quantifier is expression position, so it cannot hold a `let`.
@@ -1833,7 +1961,8 @@ quantifier is expression position, so it cannot hold a `let`.
 [Quantifiers in a loop](#quantifiers-in-a-loop).
 
 Cases: `quantifiers`, `quantifier_ranges`, `quantifier_type_names`, `match_known_constructor`, `tuples`, `modules`,
-`loops_closures`, `refuse_unbounded_quantifier`.
+`loops_closures`, `strings_inspect`, `refuse_unbounded_quantifier`,
+`refuse_code_points_string_quantifier`.
 
 ## Tuples
 
@@ -2175,7 +2304,7 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 | `constant 'N'` | deferred; write a function without parameters |
 | `function 'N'` | it has no body, is a function by method, has a `reads` clause, or is a member of a type |
 | `parameter 'p' of function 'N'` | it has no default value and follows a positional parameter that has one, or it is positional with a default value and the function has a `nameonly` parameter; Dart allows neither |
-| `default value of parameter 'p' of function 'N'` | it is not a Dart constant, which with `--code-points` a string is not either; see [Parameters](#parameters) |
+| `default value of parameter 'p' of function 'N'` | it is not a Dart constant from the list, which a character is not, and with `--code-points` a string is not either; see [Parameters](#parameters) |
 | `lemma 'N'` | it has no body |
 | `module 'N'` | it is abstract, refines another module, or is nested in another module |
 | `attribute {:a} on 'N'`, `attribute @A on 'N'` | it is not one of the attributes that only steer the verifier; `N` is the innermost declaration around it |
@@ -2184,7 +2313,7 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 | `field of constructor 'C'` | the field has no name, the constructor has more than 19 fields, or the field breaks a rule for parameters: no default value after a positional field that has one, a positional default value next to a `nameonly` field, or a default value that is not a Dart constant, which with `--code-points` a string is not either |
 | `ghost constructor 'C'` | erasing it would change the datatype's shape |
 | `requires clause on public function 'N'` | a function that Dart can call must be total |
-| `parameter 'p' of public function 'N'` | its type contains the subset type `nat`, which Dart callers could break |
+| `parameter 'p' of public function 'N'` | its type contains the subset type `nat`, or `char` with `--code-points`; a Dart caller could pass a negative number or an int that is no Unicode scalar value |
 | `variable 'x'` | it has the name of another variable in scope |
 | `build` | more than one source file was given, a file of the program was not verified, `--allow-warnings` is on, or `--unicode-char` is off |
 
@@ -2192,7 +2321,8 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 
 | Phrase | Refused because |
 |---|---|
-| `type 'char'` | only whole strings are compiled; Dafny and Dart disagree on what a character is |
+| `type 'char'` | without `--code-points` only whole strings are compiled; Dafny and Dart disagree on what a character is |
+| `type argument 'char' of 'N'` | with `--code-points`: `N` holds a sequence of its type parameter, and a string is a `ValueString` and not a `ValueSeq`; write `N` for string |
 | `type 'bv8'` and other bitvectors, `type 'ORDINAL'` | outside the compiled subset |
 | `type 'multiset'`, `type 'iset'`, `type 'imap'`, `type 'array'` | outside the compiled subset |
 | `type '()'` | deferred |
@@ -2204,10 +2334,11 @@ A reference type is reported as the `class` or `trait` it names.
 
 | Phrase | Refused because |
 |---|---|
-| `string length`, `string index`, `string slice`, `string membership`, `string comparison` | Dafny counts Unicode scalar values and Dart counts UTF-16 code units; with `--code-points`, taking a string apart is deferred |
+| `string length`, `string index`, `string slice`, `string membership`, `string comparison` | Dafny counts Unicode scalar values and Dart counts UTF-16 code units; with `--code-points` they are compiled |
+| `character arithmetic` | with `--code-points`: `+` and `-` on characters are deferred; convert to int and back |
 | `function value` | a lambda, a call of a function value, or a function used as a value |
-| `quantifier` | only `forall x <- c :: P` and `exists x <- c :: P` over a seq, set or map are compiled |
-| `set comprehension` | only `set x <- c \| P :: f` over a seq, set or map is compiled |
+| `quantifier` | only `forall x <- c :: P` and `exists x <- c :: P` over a seq, set or map are compiled; with `--code-points` a string as the range is refused here, and a recursive function over the index does it |
+| `set comprehension` | only `set x <- c \| P :: f` over a seq, set or map is compiled; a string as for a quantifier |
 | `map comprehension`, `sequence construction` | deferred, or it needs a function value |
 | `let-such-that` | its value is whatever satisfies a predicate, and there is no Dart for that |
 | `let expression` | a let is compiled only at the start of a function body, a branch or a match case |
@@ -2224,11 +2355,11 @@ A reference type is reported as the `class` or `trait` it names.
 | `discriminator 'C?'` | Dart knows already that it is true |
 | `constant condition` | it cuts off a part of the Dart |
 | `equality` | Dart knows that the two sides have different constructors |
-| `map display` | it has a constant key twice |
+| `map display` | it has a constant key twice; a character counts as one, however it is spelled |
 | `constructor pattern` | it leaves out the arguments of a constructor with fields |
 | `literal pattern` | a literal of type int or real cannot be a Dart constant pattern; compare with if, or for an integer match on a bounded newtype; with `--code-points` a string literal cannot be one either |
 | `ghost field pattern` | a case cannot test a field that does not exist when the program runs; write `_` or a variable |
-| `conversion` | only conversions between int, real and bounded newtypes are compiled |
+| `conversion` | only conversions between int, real and bounded newtypes are compiled, and with `--code-points` those to and from char |
 | `type test` | `is` is outside the compiled subset |
 | `tuple` | it has no components or a ghost component |
 
@@ -2288,6 +2419,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `lengths` | `isEmpty` and `isNotEmpty`, native comparisons, indexes and slice bounds, `BigInt.from` where a length is a value |
 | `strings` | literals and every escape, equality, concatenation, string patterns; declarations outside a module |
 | `strings_code_points` | with `--code-points`: the functions of `strings` over `ValueString`; the empty string in short and in full; loops that collect or carry a string; strings in a datatype, a sequence, a map and a synonym; one key twice in a map display; a datatype `ValueString`, which becomes `ValueString_` |
+| `strings_inspect` | with `--code-points`: length, index, slices, `in` and the two prefix comparisons; character literals, comparisons, patterns and conversions, a product that would be a negative zero among them; displays of characters; sets and maps of characters; `char` as a type argument; a synonym of `char` that another module only provides; a tokenizer |
 | `value_string_name` | without the option, a datatype and constructor `ValueString`, which keep the name |
 | `sequences` | literals, index, the three slices, `+`, `in`, equality, nesting, functions that peel the head |
 | `sets` | literals, `in`, union, intersection, difference, subset, size, sets of sets |
@@ -2343,15 +2475,16 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_real_default` | a `real` as the default value of a parameter |
 | `refuse_real_field_default` | a `real` as the default value of a field |
 | `refuse_code_points_default_constant` | with `--code-points`, a default value of type `int`; the reason does not count a string among the constants |
-| `refuse_code_points_string_index` | with `--code-points`, an index into a string, refused for its type `char` |
-| `refuse_code_points_string_slice` | with `--code-points`, a slice of a string |
-| `refuse_code_points_string_membership` | with `--code-points`, `in` on a string and a quantifier over one |
-| `refuse_code_points_string_comparison` | with `--code-points`, `<=` and `<` on strings |
+| `refuse_code_points_string_quantifier` | with `--code-points`, quantifiers and a set comprehension over a string |
+| `refuse_code_points_char_parameter` | public functions with `char` in the type of a parameter: alone, in a set and in a datatype; one with a string is accepted |
+| `refuse_code_points_char_arithmetic` | `+` and `-` on characters |
+| `refuse_code_points_char_default` | a character literal as the default value of a field and of a parameter |
+| `refuse_code_points_char_type_argument` | `char` for an element parameter: of a function, also under a synonym, of a datatype and of one that holds such a datatype |
+| `refuse_code_points_char_duplicate_key` | a map display with one character twice, also spelled in two ways |
 | `refuse_real_literal_pattern` | a literal pattern of type `real` |
 | `refuse_real_type_name` | a datatype `Rational`, which becomes `Rational_`, next to one with that name |
-| `refuse_char` | `char` |
-| `refuse_string_length` | `\|s\|` on a string |
-| `refuse_code_points_string_length` | the same with `--code-points`, for another reason |
+| `refuse_char` | `char` without the option |
+| `refuse_string_length` | `\|s\|` on a string without the option |
 | `refuse_code_points_literal_pattern` | with `--code-points`, a string literal as a pattern |
 | `refuse_code_points_default` | with `--code-points`, a string literal as the default value of a parameter |
 | `refuse_code_points_empty_default` | the same for the empty string, written `[]` |
@@ -2423,7 +2556,7 @@ nothing but `dart:core`, and its tests pass on the VM, with dart2js and with dar
 | `ValueSet<T>` | Dafny's `set<T>`: an immutable set, an `Iterable<T>`. `ValueSet(iterable)`, `ValueSet.empty()`, `length`, `contains`, `union`, `intersection`, `difference`, `isSubsetOf` |
 | `ValueMap<K, V>` | Dafny's `map<K, V>`: an immutable map. `ValueMap(map)`, `ValueMap.empty()`, `length`, `isEmpty`, `isNotEmpty`, `[]`, `lookup`, `containsKey`, `withEntry`, `keys`, `values`, `entries`, `toMap` |
 | `Rational` | Dafny's `real`: an exact, immutable fraction in lowest terms, with `==` and `hashCode` by value. `Rational(numerator, denominator)`, `Rational.fromBigInt`, `Rational.fromInt`, `Rational.fromDouble`, `+`, `-`, `*`, `/`, `<`, `<=`, `>`, `>=`, `floor`, `isInteger`, `toBigInt`, `toDouble` |
-| `ValueString` | Dafny's `string` with `--code-points`: an immutable string of Unicode scalar values, with `==` and `hashCode` by content. Generated code uses `ValueString(text)`, `ValueString.empty()` and `+`; the [README](../packages/dafny_values/README.md#text) has the rest |
+| `ValueString` | Dafny's `string` with `--code-points`: an immutable string of Unicode scalar values, with `==` and `hashCode` by content. Generated code uses `ValueString(text)`, `ValueString.fromCodePoints(numbers)`, `ValueString.empty()`, `+`, `length`, `isEmpty`, `isNotEmpty`, `[]`, `sublist`, `contains`, `isPrefixOf` and `isProperPrefixOf`; the [README](../packages/dafny_values/README.md#text) has the rest |
 | `NegativeZeroInt.withoutNegativeZero` | an `int` with JavaScript's negative zero made plain; see [Negative zero](#negative-zero) |
 | `EuclideanInt.euclideanDiv`, `EuclideanBigInt.euclideanDiv` | Dafny's `/` on `int` and on `BigInt` |
 
@@ -2456,6 +2589,8 @@ this package serves a subset and is not Dafny's.
   `// Strings: code points`. Pass `ValueString(text)`, which throws a `FormatException` on a lone
   surrogate; call Dart's `toWellFormed()` first to replace those. Go back with `toString()`. A
   `ValueString` never equals a `String`.
+- **A character comes out as an int.** Where the Dafny result is a `char`, the Dart is its Unicode scalar
+  value, and `String.fromCharCode(c)` makes text of it. No public function takes one: pass a string.
 - **Elements must be values.** Put numbers, `Rational`, strings, booleans, enums, records, generated
   classes and the three collections inside a collection. A Dart `List` inside a `ValueSet` compares
   by identity and breaks the equality the verified code relies on.
@@ -2502,8 +2637,8 @@ refusal until a case covers it.
 - Nested modules, abstract modules and refinement.
 - Sequence update `s[i := v]` and sequence prefix comparison; the set comparisons `<`, `>=`, `>`
   and `!!`; `m.Values`, `m.Items`, map merge and map subtraction.
-- With `--code-points`: length, index, slices, membership and prefix comparison of a string, and
-  `char`; a string literal as a pattern, and a string as a default value.
+- With `--code-points`: `+` and `-` on characters, a string as the range of a quantifier or a set
+  comprehension, a string literal as a pattern, and a string as a default value.
 - Quantifiers with several variables or with a range after `|`; map comprehensions.
 - The empty tuple.
 

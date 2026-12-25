@@ -32,7 +32,8 @@ with it, which is why the rule should be short.
   The proof is often longer than the code. An agent can write it, and someone must still read the
   specification.
 - **A narrow subset.** The translator accepts pure functions over values. It refuses classes,
-  loops, mutation, I/O, and string length and indexing. See [the subset](subset.md).
+  loops, mutation and I/O. Translated with `--code-points`, verified code can take a string apart;
+  without that option string length and indexing stay refused. See [the subset](subset.md).
 - **A boundary.** Your Dart converts values on the way in and on the way out. Sequences, sets and
   maps cross as the value types in `dafny_values`, and a real as `Rational`, an exact fraction.
 - **Some speed.** Generated collections are immutable. Adding one element to a set or a map
@@ -86,7 +87,7 @@ Look for logic with these marks. The more of them, the better the fit.
 | UI, layout, animation, navigation | Nothing pure to prove, and correctness is partly a matter of taste | Widget and golden tests |
 | I/O, networking, storage, platform calls | Outside the subset, and the hard part is the world, not the logic | Tests with fakes |
 | Timers, streams, async orchestration | Outside the subset | Move the decision into a pure function and prove that; test the wiring |
-| Parsing and text handling | String length and indexing are refused, because Dafny and Dart count characters differently | Parse in Dart, and hand the proven code parsed values |
+| Most parsing and text handling | The rule is often as long as the code. A parser or a codec whose rule is simpler than its code, such as "decoding what was encoded gives it back", can be verified, with `--code-points` | Parse in Dart, and hand the proven code parsed values |
 | Floating-point arithmetic | A real is exact and a `double` rounds, so a proof over reals says nothing about the rounding | Convert at the boundary and prove the rule over exact fractions; test the rounding |
 | Formatting, mapping one shape to another, glue | The specification would restate the code, so a proof adds nothing | A few example tests |
 | A small, closed set of inputs | A test can try every input, which is already a proof | An exhaustive test |
@@ -108,7 +109,7 @@ flowchart TD
     B2 -- yes --> C
     B -- yes --> C(Can you state a rule for every input,<br/>more simply than the code?)
     C -- no --> T
-    C -- yes --> D(Does it fit the subset?<br/>No string indexing, no mutation, no I/O)
+    C -- yes --> D(Does it fit the subset?<br/>No mutation, no I/O, and string<br/>indexing only with --code-points)
     D -- no --> T
     D -- yes --> E(Is a wrong answer costly,<br/>or are there too many inputs to test?)
     E -- no --> T
