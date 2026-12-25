@@ -24,6 +24,7 @@ The translator runs from a checkout of the dafny_dart repository. Call its root 
 $DAFNY_DART/tool/bootstrap.sh     # once: Dafny 4.11.0, .NET 8 and Dart into $DAFNY_DART/.tools/
 $DAFNY_DART/tool/build.sh         # once, and after the translator changes
 $DAFNY_DART/tool/translate.sh <in.dfy> <out-stem>    # proves, then writes <out-stem>.dart
+                                  # with --code-points at the end, every string is a ValueString
 $DAFNY_DART/docs/subset.md        # the full reference: every construct and every refusal
 ```
 
@@ -100,6 +101,13 @@ Dafny. The limits below apply to the code that runs.
   positional one needs a default, and do not mix positional defaults with `nameonly`.
 - `seq`, `set`, `map` and tuples, with the operations in the table below.
 - `string` as an opaque value: literals, `==`, `!=`, `+`, and literals as match patterns.
+  `translate.sh ... --code-points` writes every `string` of the library as a `ValueString`, which
+  counts Unicode scalar values as Dafny does. Use it only for a package that has to look at
+  characters. Taking a string apart is still refused with it today. It costs the caller a conversion
+  each way: `ValueString(text)`, which throws a `FormatException` on a lone surrogate, and
+  `toString()`. With it a string literal is no match pattern (compare with `if`), and a string is no
+  default value. The source does not show the choice: the generated header says
+  `// Strings: code points`, and regeneration in CI must pass the same option.
 - Bounded integers: `newtype Cents = x: int | 0 <= x < 1_000_000`. The bounds are literals
   within ±9007199254740991. They become a Dart `int`.
 - `real`, an exact fraction: `Rational` in Dart, never a `double`. Literals, `+ - * /`, comparisons,

@@ -13,9 +13,13 @@ public sealed class CompiledProgram {
   private readonly HashSet<Declaration> all;
   private readonly HashSet<Declaration> isPrivate = [];
 
-  /// <summary>Collects the compiled modules and declarations of a resolved program.</summary>
-  public CompiledProgram(Program program) {
+  /// <summary>
+  /// Collects the compiled modules and declarations of a resolved program, which is translated with
+  /// its strings as <paramref name="codePoints"/> says.
+  /// </summary>
+  public CompiledProgram(Program program, bool codePoints) {
     Program = program;
+    CodePoints = codePoints;
     Modules = program.Modules()
       .Where(module => module.ShouldCompile(program.Compilation) || Attributes.Contains(module.Attributes, "compile"))
       .Select(module => new CompiledModule(module, CompiledDeclarations(module)))
@@ -30,6 +34,12 @@ public sealed class CompiledProgram {
 
   /// <summary>Dafny's resolved program.</summary>
   public Program Program { get; }
+
+  /// <summary>
+  /// Whether every string of the library is a <c>ValueString</c>, the string of Unicode scalar values
+  /// of the runtime package. Otherwise every one is a Dart <c>String</c>.
+  /// </summary>
+  public bool CodePoints { get; }
 
   /// <summary>Whether Dafny was asked for the proof. Without one, only a test may use the Dart.</summary>
   public bool IsVerified =>

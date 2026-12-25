@@ -119,14 +119,19 @@ public sealed class SubsetChecker {
           $"'{parameter.Name}' has no default value and follows one that has, and Dart leaves out only the last ones; reorder them or use nameonly");
       }
 
-      if (isSupported && parameter.DefaultValue is { } value && !Constants.IsConstant(value)) {
-        refusals.Add(value.Origin, defaultPhrase(parameter),
-          "it is not a Dart constant: a bool, a string, a bounded newtype's literal, an empty collection, or a constructor call of such values, none with a type parameter in its type");
+      if (isSupported && parameter.DefaultValue is { } value && !Constants.IsConstant(value, program.CodePoints)) {
+        refusals.Add(value.Origin, defaultPhrase(parameter), NoConstant(value));
       }
 
       afterDefault |= !parameter.IsNameOnly && parameter.DefaultValue != null;
     }
   }
+
+  private string NoConstant(Expression value) =>
+    program.CodePoints && (TypeFacts.IsString(value.Type) || Constants.IsConstant(value, codePoints: false))
+      ? "with --code-points a string is a ValueString, which is no Dart constant; leave the default out"
+      : $"it is not a Dart constant: a bool, {(program.CodePoints ? "" : "a string, ")}a bounded newtype's literal, "
+        + "an empty collection, or a constructor call of such values, none with a type parameter in its type";
 
   private void CheckTotal(Function function) {
     if (function.Req.Count > 0) {

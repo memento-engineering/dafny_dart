@@ -13,7 +13,7 @@ public sealed partial class ExpressionEmitter {
     switch (pattern) {
       case DisjunctivePattern either:
         return string.Join(" || ", either.Alternatives.Select(alternative => Pattern(alternative, type, place)));
-      case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal }:
+      case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal } when !types.CodePoints:
         return StringLiteral.Of(literal);
       case LitPattern { OptimisticallyDesugaredLit.Value: bool value }:
         return value ? "true" : "false";
@@ -44,7 +44,7 @@ public sealed partial class ExpressionEmitter {
     }
 
     var arguments = fields.Where(f => !MatchesAnything(f.Pattern)).Select(f => {
-      var field = NameTable.Field(f.Field);
+      var field = names.Field(f.Field);
       var inner = Pattern(f.Pattern, f.Type, f.Field.Type);
       return inner == $"final {field}" ? $":{inner}" : $"{field}: {inner}";
     });
