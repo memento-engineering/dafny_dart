@@ -14,7 +14,8 @@ register:
   updates:
     - "ci-mutation-tests-dafny-values-with-butcher-and-fails-below-85"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-failing-mutation-test-blocks-a-merge
   bead: "dfd-3n3"
   legacy-id: null
 ---

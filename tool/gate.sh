@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs every check CI runs, and CI calls it: tool/gate.sh
-# Sets up the toolchain, then runs the check of tool/dart.sh, the golden cases and behaviour tests, the
-# regeneration check, and the checks of each Dart package. Stops at the first of these that fails. Needs node
-# on PATH.
+# Sets up the toolchain, then runs the test of the decision whether to run the mutation test, the check of
+# tool/dart.sh, the golden cases and behaviour tests, the regeneration check, and the checks of each Dart
+# package. Stops at the first of these that fails. Needs node on PATH.
 # The mutation test is not in it: that has a workflow of its own.
 set -euo pipefail
 if [ "$#" -ne 0 ]; then echo "usage: tool/gate.sh" >&2; exit 64; fi
@@ -17,6 +17,9 @@ cd "$root"
 echo "== bootstrap the toolchain =="
 tool/bootstrap.sh
 . "$root/tool/env.sh"
+
+echo "== the decision whether to run the mutation test =="
+tool/needs_mutation_test_test.sh
 
 echo "== tool/dart.sh runs the pinned Dart =="
 tool/check_dart.sh
