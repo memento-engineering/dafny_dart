@@ -25,6 +25,10 @@
 /// 3. **A value looks at its span only.** Reading and iterating stop at the
 ///    span.
 ///
+/// A sequence made by the empty constructor has no store. It is empty and never
+/// grows anything in place: adding to it gives the other operand or a copy of
+/// it. So it can be a Dart constant, which every use of it shares.
+///
 /// Iterators hold a position and not a Dart iterator of the store, so growing
 /// a store does not disturb an iteration that is under way.
 ///

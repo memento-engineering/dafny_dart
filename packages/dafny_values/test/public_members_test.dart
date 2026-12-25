@@ -53,7 +53,7 @@ void main() {
       unorderedEquals([
         'final class ValueSeq<T> extends Iterable<T>',
         'factory ValueSeq(Iterable<T> elements)',
-        'ValueSeq.empty()',
+        'const ValueSeq.empty()',
         'final int length',
         'bool get isEmpty',
         'bool get isNotEmpty',

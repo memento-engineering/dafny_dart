@@ -568,6 +568,25 @@ void main() {
     expect(() => map[2], throwsArgumentError);
   });
 
+  test('appending to the const empty sequence leaves it empty', () {
+    const steps = 1000;
+    const empty = ValueSeq<int>.empty();
+    final results = [
+      for (var i = 0; i < steps; i++) empty + ValueSeq<int>([i]),
+    ];
+    final longer = [
+      for (final (i, result) in results.indexed)
+        result + ValueSeq<int>([i + steps]),
+    ];
+    expect(empty.length, 0);
+    expect(empty.toList(), isEmpty);
+    expect(empty, ValueSeq<int>([]));
+    for (var i = 0; i < steps; i++) {
+      expect(results[i].toList(), [i]);
+      expect(longer[i].toList(), [i, i + steps]);
+    }
+  });
+
   test('a sequence can be added to itself and to its slices', () {
     final s = ValueSeq<int>([1, 2, 3]);
     final twice = s + s;
