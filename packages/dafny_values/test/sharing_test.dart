@@ -552,17 +552,32 @@ T _grownWithoutCopying<T>(
   return value;
 }
 
+/// What a failed comparison says of its short runs of [steps] steps.
+///
+/// [ran] of them went to their last step, in [mean] on average. [cut] is the
+/// step reached and the time taken by one more that the limit cut off.
+String _shortRuns(int steps, int ran, Duration mean, [(int, Duration)? cut]) =>
+    [
+      '$ran short runs of $steps steps',
+      if (ran > 0) '$mean on average',
+      if (cut case (final step, final time))
+        'a last short run cut off at step $step of $steps after $time',
+    ].join(', ');
+
 /// Fails unless eight times [steps] take under 32 times as long as [steps].
 ///
 /// The long run goes in eight parts, each directly after a short run, so
 /// that a machine that slows down slows both.
+///
+/// The whole comparison may take [limit]. Only the tests of its message give
+/// one of their own.
 void _expectNoCopying<T>(
   T Function(int steps) start,
   T Function(T value, int i) step,
   int steps,
-  String reason,
-) {
-  const limit = Duration(seconds: 15);
+  String reason, {
+  Duration limit = const Duration(seconds: 15),
+}) {
   const least = Duration(milliseconds: 1);
   final whole = Stopwatch()..start();
   final tries = <String>[];
@@ -595,20 +610,31 @@ void _expectNoCopying<T>(
     var reached = 0;
     var part = 0;
     var mean = least;
+    (int, Duration)? cut;
     bool over() => whole.elapsed >= limit || long.elapsed >= mean * 32;
     do {
       part++;
-      run(start(steps), 0, steps, short);
-      mean = short.elapsed ~/ part;
-      if (mean < least) mean = least;
+      final before = short.elapsed;
+      final (_, shortReached) = run(start(steps), 0, steps, short);
+      if (shortReached == steps) {
+        mean = short.elapsed ~/ part;
+        if (mean < least) mean = least;
+      } else {
+        // Only the limit ends a short run early, so this one is the last, and
+        // the mean stays that of the whole runs.
+        cut = (shortReached, short.elapsed - before);
+      }
       (value, reached) = run(value, reached, steps * part, long, mean * 32);
     } while (part < 8 && !over());
     if (!over()) return;
+    final ran = cut == null ? part : part - 1;
     tries.add(
-      'try $n: $part short runs of $steps steps, $mean on average, and '
+      'try $n: ${_shortRuns(steps, ran, mean, cut)}, and '
       '$reached of ${steps * 8} steps of the long run in ${long.elapsed}',
     );
-    if (whole.elapsed >= limit) stop('the comparison used up its 15 seconds');
+    if (whole.elapsed >= limit) {
+      stop('the comparison used up its ${limit.inSeconds} seconds');
+    }
   }
   stop('each long run took 32 times the mean of its short runs');
 }
@@ -990,6 +1016,74 @@ void main() {
     expect(map.keys.first, 1);
     expect(map.keys.last, steps);
     expect(map[steps ~/ 2], steps ~/ 2);
+  });
+
+  // With no time at all, a run is cut off at its first look at the clock,
+  // which is at step 100.
+  test('the comparison names a short run that its limit cut off', () {
+    expect(
+      () => _expectNoCopying(
+        (_) => 0,
+        (value, i) => value + 1,
+        1000,
+        'slow',
+        limit: Duration.zero,
+      ),
+      throwsA(
+        isA<TestFailure>().having(
+          (f) => f.message,
+          'message',
+          allOf(
+            contains('the comparison used up its 0 seconds'),
+            contains(
+              'try 1: 0 short runs of 1000 steps, '
+              'a last short run cut off at step 100 of 1000 after ',
+            ),
+            isNot(contains('on average')),
+          ),
+        ),
+      ),
+    );
+  });
+
+  test(
+    'the comparison reports a short run that ended at its limit as whole',
+    () {
+      expect(
+        () => _expectNoCopying(
+          (_) => 0,
+          (value, i) => value + 1,
+          100,
+          'slow',
+          limit: Duration.zero,
+        ),
+        throwsA(
+          isA<TestFailure>().having(
+            (f) => f.message,
+            'message',
+            allOf(
+              contains('the comparison used up its 0 seconds'),
+              contains('try 1: 1 short runs of 100 steps, '),
+              contains(' on average, and 100 of 800 steps of the long run in '),
+              isNot(contains('cut off')),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
+  test('the average is of whole short runs only', () {
+    const mean = Duration(seconds: 3);
+    expect(
+      _shortRuns(5000, 2, mean),
+      '2 short runs of 5000 steps, 0:00:03.000000 on average',
+    );
+    expect(
+      _shortRuns(5000, 2, mean, (1200, const Duration(seconds: 9))),
+      '2 short runs of 5000 steps, 0:00:03.000000 on average, '
+      'a last short run cut off at step 1200 of 5000 after 0:00:09.000000',
+    );
   });
 
   test(
