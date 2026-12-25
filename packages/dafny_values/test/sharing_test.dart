@@ -520,6 +520,99 @@ void _expectIntact<K>(
   expect(longer[another], 5, reason: reason);
 }
 
+/// The value after [steps] steps from [start], when no step copies the whole.
+///
+/// [start] makes the first value for a loop of the given number of steps. A
+/// loop that takes longer than [allowed] is compared with itself, at
+/// [compareAt] steps, a twentieth of [steps] when not given, and at eight
+/// times as many. The comment above the first loop test gives the reasons.
+T _grownWithoutCopying<T>(
+  T Function(int steps) start,
+  T Function(T value, int i) step, {
+  required int steps,
+  int? compareAt,
+  Duration allowed = const Duration(seconds: 5),
+}) {
+  var value = start(steps);
+  final watch = Stopwatch()..start();
+  for (var i = 1; i <= steps; i++) {
+    value = step(value, i);
+    final look = watch.isRunning && (i % 1000 == 0 || i == steps);
+    if (look && watch.elapsed > allowed) {
+      // Compared once. The loop then goes on with no limit.
+      watch.stop();
+      _expectNoCopying(
+        start,
+        step,
+        compareAt ?? steps ~/ 20,
+        '$i of $steps steps took ${watch.elapsed}',
+      );
+    }
+  }
+  return value;
+}
+
+/// Fails unless eight times [steps] take under 32 times as long as [steps].
+///
+/// The long run goes in eight parts, each directly after a short run, so
+/// that a machine that slows down slows both.
+void _expectNoCopying<T>(
+  T Function(int steps) start,
+  T Function(T value, int i) step,
+  int steps,
+  String reason,
+) {
+  const limit = Duration(seconds: 15);
+  const least = Duration(milliseconds: 1);
+  final whole = Stopwatch()..start();
+  final tries = <String>[];
+
+  // Takes a run from its step [from] to its step [to], timed by [watch], and
+  // gives its value and the step reached. It ends early when the comparison
+  // is out of time, or when [watch] is at [most].
+  (T, int) run(T value, int from, int to, Stopwatch watch, [Duration? most]) {
+    var i = from;
+    watch.start();
+    while (i < to) {
+      value = step(value, ++i);
+      if (i % 100 != 0 && i != to) continue;
+      if (whole.elapsed >= limit) break;
+      if (most != null && watch.elapsed >= most) break;
+    }
+    watch.stop();
+    return (value, i);
+  }
+
+  Never stop(String why) => fail(
+    '$reason, and it could not be shown not to copy: $why '
+    '(${tries.join('; ')})',
+  );
+
+  for (var n = 1; n <= 3; n++) {
+    final short = Stopwatch();
+    final long = Stopwatch();
+    var value = start(steps * 8);
+    var reached = 0;
+    var part = 0;
+    var mean = least;
+    bool over() => whole.elapsed >= limit || long.elapsed >= mean * 32;
+    do {
+      part++;
+      run(start(steps), 0, steps, short);
+      mean = short.elapsed ~/ part;
+      if (mean < least) mean = least;
+      (value, reached) = run(value, reached, steps * part, long, mean * 32);
+    } while (part < 8 && !over());
+    if (!over()) return;
+    tries.add(
+      'try $n: $part short runs of $steps steps, $mean on average, and '
+      '$reached of ${steps * 8} steps of the long run in ${long.elapsed}',
+    );
+    if (whole.elapsed >= limit) stop('the comparison used up its 15 seconds');
+  }
+  stop('each long run took 32 times the mean of its short runs');
+}
+
 void main() {
   test('no value ever changes, whatever is built from it', () {
     var values = 0;
@@ -844,6 +937,40 @@ void main() {
     expect(set.last, steps);
     expect(set.contains(steps ~/ 2), isTrue);
     expect(set.contains(steps + 1), isFalse);
+  });
+
+  test('the check for copying fails a loop that copies each time', () {
+    expect(
+      () => _grownWithoutCopying(
+        (_) => <int>[],
+        (list, i) => [...list, i],
+        steps: 40000,
+        compareAt: 4000,
+        allowed: Duration.zero,
+      ),
+      throwsA(
+        isA<TestFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('short runs'),
+        ),
+      ),
+    );
+  });
+
+  test('the check for copying passes a slow loop that does not copy', () {
+    const steps = 100000;
+    final map = _grownWithoutCopying(
+      (_) => ValueMap<int, int>.empty(),
+      (map, i) => map.withEntry(i, i),
+      steps: steps,
+      compareAt: 10000,
+      allowed: Duration.zero,
+    );
+    expect(map.length, steps);
+    expect(map.keys.first, 1);
+    expect(map.keys.last, steps);
+    expect(map[steps ~/ 2], steps ~/ 2);
   });
 
   test(
