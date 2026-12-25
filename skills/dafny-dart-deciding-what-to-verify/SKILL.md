@@ -21,8 +21,9 @@ Ask these in order. Stop at the first "no" and test the logic in Dart instead.
    one sentence before going on. If the only honest rule restates the code ("the label is the
    name, a comma, then the city"), there is nothing to prove.
 3. **Does it fit the subset?** Datatypes, pure functions, `match`, sequences, sets, maps, tuples,
-   string equality, bounded integers, and reals as exact fractions. No classes, loops, mutation,
-   lambdas or newtype over `real`. String length and indexing need the option `--code-points`: with it
+   string equality, bounded integers, and reals as exact fractions. No classes, loops, mutation
+   or newtype over `real`. Functions as values work inside the package.
+   No function crosses the public API. String length and indexing need the option `--code-points`: with it
    verified code can take a string apart, and without it they are refused.
 4. **Is a wrong answer costly or silent, or are there too many inputs to test?**
 

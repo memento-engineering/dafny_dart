@@ -120,6 +120,9 @@ Dafny. The limits below apply to the code that runs.
   operation.
 - `forall x <- c :: P`, `exists x <- c :: P` and `set x <- c | P :: f(x)`, with one variable
   drawn from a sequence, set or map.
+- Function values in private functions: lambdas, function-typed parameters and results, and named
+  functions as values, so `Map`, `Filter` and `Fold` can be written once. A private function is one that
+  the default export set leaves out. Write `->` or `-->`, never `~>`.
 - Doc comments, `/** ... */`, on every public datatype and function. They become `///` comments
   for the Dart reader, so write them for that reader and use `[name]` links.
 
@@ -129,7 +132,7 @@ Dafny. The limits below apply to the code that runs.
 |---|---|
 | a `method`, a loop, a `function by method` | a recursive `function`; see "Recursion" |
 | a `class`, `trait`, array or anything mutable | a `datatype` and functions that return new values |
-| a lambda or a function-typed parameter | a named function, or a datatype saying which case is wanted |
+| a function-typed parameter or result of a public function, or a function in a field, a tuple, a collection or a type argument | data, or a datatype saying which case is wanted; keep the function inside a private function |
 | a `newtype` over `real` | a plain `real`, or whole units in a bounded integer |
 | `\|s\|`, `s[i]`, slices, `<` or `char` without `--code-points` | translate with the option when the package has to look at characters; otherwise parse in Dart and pass the parsed value in |
 | plain `int` where a size is known | a bounded `newtype`; plain `int` and `nat` are a slow Dart `BigInt` |
@@ -159,10 +162,11 @@ For a set, put the call on the right of `+` or on the left of `-`.
 Every other recursion stays recursion, and a large input can overflow the stack. The generated
 doc comment then ends with `Recursive: a large input can overflow the stack.` This happens with
 a recursive call under `&&`, `||` or `==>`, passed as an argument or bound by a `var`; with two
-recursive calls in one expression; with a union of sets with the call on the left; with an
-accumulator over a `real` or a bounded newtype; and with functions that call each other (these get
-no note). A `real` result is not collected in a loop, but a plain tail call may carry a `real`
-parameter.
+recursive calls in one expression; with a union of sets with the call on the left; with a
+lambda that mentions a parameter that the call changes, the sequence included (bind the element
+first, `var first := s[0];`, and use `first` in the lambda); with an accumulator over a `real` or a
+bounded newtype; and with functions that call each other (these get no note). A `real` result is
+not collected in a loop, but a plain tail call may carry a `real` parameter.
 
 ```dafny
 // Stays recursive: the call is under `&&`.
