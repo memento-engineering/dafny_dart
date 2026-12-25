@@ -568,6 +568,25 @@ void main() {
     expect(() => map[2], throwsArgumentError);
   });
 
+  test('appending to the const empty sequence leaves it empty', () {
+    const steps = 1000;
+    const empty = ValueSeq<int>.empty();
+    final results = [
+      for (var i = 0; i < steps; i++) empty + ValueSeq<int>([i]),
+    ];
+    final longer = [
+      for (final (i, result) in results.indexed)
+        result + ValueSeq<int>([i + steps]),
+    ];
+    expect(empty.length, 0);
+    expect(empty.toList(), isEmpty);
+    expect(empty, ValueSeq<int>([]));
+    for (var i = 0; i < steps; i++) {
+      expect(results[i].toList(), [i]);
+      expect(longer[i].toList(), [i, i + steps]);
+    }
+  });
+
   test('a sequence can be added to itself and to its slices', () {
     final s = ValueSeq<int>([1, 2, 3]);
     final twice = s + s;
@@ -759,6 +778,36 @@ void main() {
     expect(appended.last, steps);
     expect(prepended.first, steps);
     expect(prepended.last, 0);
+  });
+
+  test('a loop that appends to a string does not copy each time', () {
+    const steps = 200000;
+    const allowed = Duration(seconds: 5);
+    final watch = Stopwatch()..start();
+    var text = ValueString.empty();
+    for (var i = 1; i <= steps; i++) {
+      text = text + ValueString('x');
+      if (i % 1000 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(text.length, steps);
+    expect(text[0], 0x78);
+    expect(text[steps - 1], 0x78);
+  });
+
+  test('a loop that takes a string apart does not copy each time', () {
+    const steps = 200000;
+    const allowed = Duration(seconds: 5);
+    var rest = ValueString('x' * steps + 'y');
+    final watch = Stopwatch()..start();
+    for (var i = 1; i <= steps; i++) {
+      rest = rest.sublist(1);
+      if (i % 100 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(rest, ValueString('y'));
   });
 
   test('a loop that adds entries to a map does not copy each time', () {

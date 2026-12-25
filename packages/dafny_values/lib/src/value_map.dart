@@ -1,4 +1,5 @@
 import 'hash_trie.dart';
+import 'memo.dart';
 import 'value_seq.dart';
 import 'value_set.dart';
 
@@ -30,13 +31,26 @@ final class ValueMap<K, V> {
     );
   }
 
-  /// Creates the map with no entries.
-  ValueMap.empty()
-    : this._(ValueSeq<K>.empty(), ValueSeq<V>.empty(), const HashTrie.empty());
+  /// Creates the map with no entries, which can be a Dart constant.
+  ///
+  /// Nothing is ever added to its storage. It keeps no [hashCode] and no [keys]
+  /// either, because computing them takes constant time here.
+  const ValueMap.empty()
+    : _keys = const ValueSeq<Never>.empty(),
+      _values = const ValueSeq<Never>.empty(),
+      _index = const HashTrie.empty(),
+      _hash = null,
+      _keySet = null;
 
-  ValueMap._(this._keys, this._values, this._index);
+  ValueMap._(this._keys, this._values, this._index)
+    : _hash = Memo<int>(),
+      _keySet = Memo<ValueSet<K>>();
 
   /// The keys, in insertion order.
+  ///
+  /// They and [_values] are a `ValueSeq<Never>` in a value of
+  /// [ValueMap.empty], because a constant cannot name [K] or [V]. So nothing is
+  /// added to them, and they are not handed out, when the map is empty.
   final ValueSeq<K> _keys;
 
   /// The values, each at the position of its key in [_keys].
@@ -44,6 +58,14 @@ final class ValueMap<K, V> {
 
   /// Leads from the hash of a key to its position in [_keys].
   final HashTrie _index;
+
+  /// The hash, once it was asked for. No other value has this cell, and a
+  /// value of [ValueMap.empty] has none.
+  final Memo<int>? _hash;
+
+  /// The set of the keys, once it was asked for. No other value has this cell,
+  /// and a value of [ValueMap.empty] has none.
+  final Memo<ValueSet<K>>? _keySet;
 
   /// The position of [key], or -1 when it has no value.
   int _find(Object? key) => _index.find(_keys, key, HashTrie.hashOf(key));
@@ -96,6 +118,14 @@ final class ValueMap<K, V> {
     // The code of the keys runs first. Then each part is made from finished
     // ones and the map last, so an addition that is cut short leaves no trace.
     final hash = HashTrie.hashOf(key);
+    if (isEmpty) {
+      // New storage: that of an empty map may take no entry.
+      return ValueMap._(
+        ValueSeq<K>([key]),
+        ValueSeq<V>([value]),
+        const HashTrie.empty().adding(hash, 0),
+      );
+    }
     final position = _index.find(_keys, key, hash);
     if (position >= 0) {
       final values = ValueSeq<V>([
@@ -111,7 +141,11 @@ final class ValueMap<K, V> {
 
   /// The keys: Dafny's `m.Keys`. Computed once, in time linear in the length,
   /// and kept.
-  late final ValueSet<K> keys = ValueSet<K>(_keys);
+  ValueSet<K> get keys {
+    final keySet = _keySet;
+    if (keySet == null) return ValueSet<K>.empty();
+    return keySet.value ??= ValueSet<K>(_keys);
+  }
 
   /// The values, in the iteration order of their keys.
   Iterable<V> get values =>
@@ -141,7 +175,13 @@ final class ValueMap<K, V> {
   /// A hash of the entries that ignores their order. It is computed once and
   /// kept.
   @override
-  late final int hashCode = Object.hashAllUnordered(
+  int get hashCode {
+    final hash = _hash;
+    if (hash == null) return _hashOfEntries;
+    return hash.value ??= _hashOfEntries;
+  }
+
+  int get _hashOfEntries => Object.hashAllUnordered(
     entries.map((entry) => Object.hash(entry.key, entry.value)),
   );
 
