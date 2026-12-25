@@ -108,6 +108,12 @@ if [ -z "$filter" ]; then
   expect_failure project_file_is_no_input "the input must be one .dfy file" \
     "$root/tool/translate.sh" "$project" "$work/project_file_is_no_input/output"
 
+  # A misspelled argument of the plugin would otherwise give another library without a word.
+  expect_failure unknown_plugin_argument "Dart backend: unknown plugin argument 'no-such-argument'" \
+    dafny build -t:dart "$cases/strings_empty/input.dfy" \
+    --plugin "$root/translator/bin/DafnyDart.dll,no-such-argument" \
+    --output "$work/unknown_plugin_argument/output"
+
   # Dart without a proof says so in its header.
   if "$root/tool/translate.sh" "$root/translator/test/shared/unproved.dfy" "$work/unverified" --no-verify \
       >"$work/unverified.log" 2>&1 && grep -qx '// NOT VERIFIED: the proof was skipped with --no-verify' "$work/unverified.dart"; then
