@@ -1,7 +1,7 @@
 // Dart gives a private field the type that a test found, as it does for a variable. So a match on a
 // hidden field after a test on it is refused.
 module Held {
-  export provides Panel, AfterTest, InCase, InPattern, TestedInside, BoundInside
+  export provides Panel, AfterTest, InCase, InPattern, TestedInside, BoundInside, Frame, Nested, Fixture, Shared, Either
 
   datatype Lamp = Off | On(level: string)
 
@@ -36,5 +36,30 @@ module Held {
     if panel.lamp.On? then
       match panel case Panel(lamp) => (match lamp case Off => "off" case On(level) => level)
     else "none"
+  }
+
+  // A hidden field of a hidden field.
+  datatype Frame = Frame(panel: Panel)
+
+  function Nested(frame: Frame): string {
+    if frame.panel.lamp.On? then
+      match frame.panel.lamp case Off => "off" case On(level) => level
+    else "none"
+  }
+
+  // A hidden field that every constructor has.
+  datatype Fixture = Wall(lamp: Lamp) | Floor(lamp: Lamp)
+
+  function Shared(fixture: Fixture): string {
+    if fixture.lamp.On? then
+      match fixture.lamp case Off => "off" case On(level) => level
+    else "none"
+  }
+
+  // What all alternatives of a pattern have in common.
+  function Either(fixture: Fixture): string {
+    match fixture
+    case Wall(Off) | Floor(Off) => "off"
+    case Wall(On(_)) | Floor(On(_)) => (match fixture.lamp case Off => "off" case On(level) => level)
   }
 }

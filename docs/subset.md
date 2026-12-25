@@ -232,7 +232,7 @@ like a function), `loops_accumulator_name`, `quantifier_type_names`, `refuse_nam
 `refuse_type_named_private_value`, `refuse_type_named_values`, `refuse_type_named_hash_code`,
 `refuse_type_named_runtime_type`, `refuse_type_named_to_string`,
 `refuse_type_named_no_such_method`, `refuse_accumulator_name`,
-`exports_provides` (hidden fields).
+`exports_provides` (hidden fields), `refuse_hidden_class_collision`, `refuse_hidden_field_name`.
 
 ## Public and private
 
@@ -1107,7 +1107,7 @@ else
   case Some(text) => text
 ```
 
-Cases: `match_known_constructor`, `refuse_match_after_test`, `refuse_match_known_paths`,
+Cases: `match_known_constructor`, `match_hidden_field`, `refuse_match_after_test`, `refuse_match_known_paths`,
 `refuse_match_after_field_test`, `refuse_known_discriminator`, `refuse_unrelated_equality`,
 `refuse_constant_condition`.
 
@@ -2318,6 +2318,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `negative_zero` | negation and products of bounded newtypes that are zero |
 | `strings_empty` | `[]` as a string; a character beyond U+FFFF typed in both kinds of literal |
 | `match_known_constructor` | a match on a new variable after a test; a `switch` statement whose last case covers the rest; tests that tell Dart nothing; an unused comprehension variable |
+| `match_hidden_field` | what stays accepted after a test on a hidden field: a match on a new variable, and one on the owner that leaves the field out; a match, a second test and an equality after a test on a public field, and a match after one on a tuple component |
 | `exports_extend` | an export set that extends another; a private function with a precondition next to it |
 | `exports_provides` | datatypes that are only provided, in each of the three shapes: private constructors, classes and fields; a hidden `nameonly` field, one with a default value and one named `final`; the export of a type that only a hidden field uses; datatypes that one extended set reveals and another only provides |
 | `ghost_members` | ghost members of a datatype; `least`, `greatest` and `twostate` predicates; `older` |
@@ -2366,6 +2367,8 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_let_such_that` | `:\|` |
 | `refuse_let_in_expression` | a let as an operand |
 | `refuse_name_collision` | two constructors that would be one Dart class |
+| `refuse_hidden_class_collision` | two datatypes without arguments that are only provided and share a constructor; two enums beside them that may |
+| `refuse_hidden_field_name` | a hidden field with the Dart name of a hidden class |
 | `refuse_shadowing` | a let variable with the name of a parameter |
 | `refuse_partial_field` | a dot on a field that one constructor lacks |
 | `refuse_missing_case` | a match that Dafny proved complete without writing every case |
@@ -2392,9 +2395,9 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_match_statement_loop` | the same in a loop, on a tuple with a string |
 | `refuse_match_after_test` | a match on a variable after its discriminator |
 | `refuse_match_known_paths` | every other way in which Dart learns a constructor before a match |
-| `refuse_match_after_field_test` | a match on a hidden field after a test or a pattern on it, and a match on its owner that tests or binds the field |
-| `refuse_known_discriminator` | a discriminator that is always true |
-| `refuse_unrelated_equality` | an equality that is never true |
+| `refuse_match_after_field_test` | a match on a hidden field after a test or a pattern on it, one with alternatives among them; the same on a hidden field of a hidden field and on one that every constructor has; a match on the owner that tests or binds the field |
+| `refuse_known_discriminator` | a discriminator that is always true, on a variable and on a hidden field |
+| `refuse_unrelated_equality` | an equality that is never true, on a variable and on a hidden field |
 | `refuse_constant_condition` | an `if` on the discriminator of a one-constructor datatype |
 | `refuse_duplicate_key` | a map display with one key twice |
 | `refuse_bare_constructor_pattern` | a constructor pattern without its arguments |
