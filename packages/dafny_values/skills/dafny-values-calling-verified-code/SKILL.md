@@ -3,8 +3,8 @@ name: dafny-values-calling-verified-code
 description: >-
   Use when writing Dart that calls code generated from Dafny by dafny_dart - any file ending in
   .g.dart whose header says "Translator: dafny_dart", or any API that takes or returns ValueSeq,
-  ValueSet, ValueMap or Rational. Covers converting collections, exact fractions and doubles,
-  equality, reading results, and why generated files are never edited.
+  ValueSet, ValueMap, ValueString or Rational. Covers converting collections and text, exact
+  fractions and doubles, equality, reading results, and why generated files are never edited.
 ---
 
 # Calling verified code from Dart
@@ -58,9 +58,10 @@ them, so importing the package is often enough. Depend on `dafny_values` yoursel
 - **Convert once, at the boundary.** Build the value types where your data enters the verified
   code and convert back where it leaves. Each conversion copies.
 - **Put only values inside them.** Numbers, `Rational`, strings, booleans, enums, records,
-  generated classes and these three types compare by content. A Dart `List`, `Set`, `Map` or an
-  ordinary class inside a `ValueSet` or as a `ValueMap` key compares by identity and silently
-  breaks the equality the proof relies on. Wrap inner lists too: `ValueSeq<ValueSeq<int>>`.
+  generated classes, `ValueString` and these three types compare by content. A Dart `List`, `Set`,
+  `Map` or an ordinary class inside a `ValueSet` or as a `ValueMap` key compares by identity and
+  silently breaks the equality the proof relies on. Wrap inner lists too:
+  `ValueSeq<ValueSeq<int>>`.
 - **Write the type arguments the signature names.** Pass `ValueSeq<Option<int>>` where the
   signature says so, not a `ValueSeq<Some<int>>`. Dart accepts the narrower type statically and
   can then fail at run time.
@@ -68,6 +69,19 @@ them, so importing the package is often enough. Depend on `dafny_values` yoursel
   `ValueMap` offers `keys`, `values` and `entries`. All three iterate in insertion order.
 - **`m[k]` throws for a missing key.** It does not return null. Use `m.lookup(k)` for a nullable
   result, or `m.containsKey(k)` first.
+
+### Text as ValueString
+
+A signature that shows `ValueString` comes from a library translated with its strings as Unicode
+scalar values. The translator does not emit such a library yet.
+
+- **Convert once, at the boundary.** Use `ValueString(text)` on the way in and `.toString()` on
+  the way out.
+- **The conversion throws a `FormatException` at a lone surrogate.** Check or repair text from
+  outside before you convert it.
+- **Indexes and lengths count scalar values.** One emoji is one element here and two code units in
+  a Dart `String`, so never use an index of the one as an offset into the other.
+- **Compare it with another `ValueString`.** `==` with a `String` is always false.
 
 ## Exact fractions
 

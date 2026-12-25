@@ -5,6 +5,9 @@
 /// [ValueMap] instead: immutable collections whose `==` and `hashCode` follow
 /// their contents, at any depth of nesting.
 ///
+/// [ValueString] holds text as Unicode scalar values, which is what a Dafny
+/// string counts. A Dart [String] counts UTF-16 code units.
+///
 /// Dafny's integer division is Euclidean and Dart's `~/` truncates, so
 /// translated code divides with [EuclideanInt.euclideanDiv] and
 /// [EuclideanBigInt.euclideanDiv]. A product of native integers that can be zero
@@ -22,3 +25,4 @@ export 'src/rational.dart';
 export 'src/value_map.dart';
 export 'src/value_seq.dart';
 export 'src/value_set.dart';
+export 'src/value_string.dart';

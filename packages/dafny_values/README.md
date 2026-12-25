@@ -37,6 +37,23 @@ third * Rational.fromInt(3) == Rational.fromInt(1); // true
 - **`toDouble()` rounds, once,** to the nearest double, and to the even one of two that are equally
   near. A value too large for a double gives an infinity, and one too close to zero gives a zero.
 
+## Text
+
+`ValueString` holds text as Unicode scalar values, which is what a Dafny string counts. The string
+of one emoji has length 1, where a Dart `String` counts UTF-16 code units and gives 2. It is the
+type for a library that is translated with its strings as Unicode scalar values. The translator
+does not emit it yet.
+
+- `ValueString(text)` converts a Dart `String`. It throws a `FormatException` at a lone surrogate,
+  so replace those first when the text can be ill-formed.
+- `ValueString.fromCodePoints` takes numbers, and throws an `ArgumentError` for one that is not a
+  Unicode scalar value.
+- `toString()` gives the Dart `String` back.
+- `codePoints` is the `ValueSeq<int>` to iterate. The string itself is not an `Iterable`.
+- Its operations are `length`, `[]`, `sublist`, `+`, `contains`, `isPrefixOf` and `isProperPrefixOf`.
+
+It equals only another `ValueString`, never a `String` or a `ValueSeq<int>`.
+
 ## Platforms
 
 The package depends on nothing but `dart:core` and runs on the Dart VM and on the web. It needs
@@ -57,6 +74,9 @@ No value ever changes. Sequences share storage, and sets and maps share it too.
 So a loop that builds a sequence, a set or a map one element at a time is not quadratic. Each step
 still allocates. Building a large set or map from a Dart collection in one step costs less:
 `ValueSet<T>(elements)`, `ValueMap<K, V>(entries)`.
+
+A `ValueString` slices and appends at the cost of a sequence, and each conversion from or to a
+`String` is linear.
 
 These still take time linear in the length:
 
@@ -99,5 +119,5 @@ ages['ada']; // 36; throws for a missing key, ages.lookup('bob') is null
 ```
 
 Put only values inside: numbers, `Rational`, strings, booleans, enums, records, the classes a
-verified package declares, and these collections. A Dart `List` inside a `ValueSet` compares by
-identity, and the set then no longer behaves as the verified code expects.
+verified package declares, `ValueString` and these collections. A Dart `List` inside a `ValueSet`
+compares by identity, and the set then no longer behaves as the verified code expects.
