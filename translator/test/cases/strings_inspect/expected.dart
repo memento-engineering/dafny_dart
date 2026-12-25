@@ -127,11 +127,16 @@ bool notSpace(ValueString text) =>
     text.length == 1 && text[0] != 0x20 && text[0] >= 0x21 /* ! */;
 
 /// Every character of [text], once.
-///
-/// Recursive: a large input can overflow the stack.
-ValueSet<int> lettersOf(ValueString text) => text.isEmpty
-    ? .empty()
-    : ValueSet<int>([text[0]]).union(lettersOf(text.sublist(1)));
+ValueSet<int> lettersOf(ValueString text) {
+  ValueSet<int> acc = .empty();
+  while (true) {
+    if (text.isEmpty) {
+      return acc;
+    }
+    acc = acc.union(ValueSet<int>([text[0]]));
+    text = text.sublist(1);
+  }
+}
 
 ValueSet<int> _vowels() => ValueSet<int>([
   0x61 /* a */,

@@ -160,6 +160,8 @@ public sealed class FunctionEmitter {
         Accumulation.Product => $"{acc} *= {value.Text};\n",
         // The operand of a later step stands to the left of what the earlier ones collected.
         Accumulation.Prepend => $"{acc} = {DartExpr.Binary(value, "+", DartExpr.Primary(acc), Binding.Additive).Text};\n",
+        Accumulation.Union or Accumulation.Without =>
+          $"{acc} = {DartExpr.Primary(acc).Dot($"union({value.Text})").Text};\n",
         _ => $"{acc} += {value.Text};\n",
       };
     }
@@ -180,6 +182,8 @@ public sealed class FunctionEmitter {
         Accumulation.Difference => DartExpr.Binary(value, "-", acc, Binding.Additive),
         Accumulation.Product => DartExpr.Binary(acc, "*", value, Binding.Multiplicative),
         Accumulation.Prepend => DartExpr.Binary(value, "+", acc, Binding.Additive),
+        Accumulation.Union => acc.Dot($"union({value.Text})"),
+        Accumulation.Without => value.Dot($"difference({acc.Text})"),
         _ => DartExpr.Binary(acc, "+", value, Binding.Additive),
       }).Text;
     }
@@ -190,6 +194,7 @@ public sealed class FunctionEmitter {
       Accumulation.Product => Literals.Integer(expr) is { IsOne: true },
       Accumulation.Append or Accumulation.Prepend => expr is SeqDisplayExpr { Elements.Count: 0 }
         || expr is StringLiteralExpr literal && StringLiteral.Of(literal) == "''",
+      Accumulation.Union => expr is SetDisplayExpr { Elements.Count: 0 },
       _ => false,
     };
 

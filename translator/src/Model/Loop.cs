@@ -17,6 +17,10 @@ public enum Accumulation {
   Append,
   /// <summary><c>F(...) + E</c> on sequences or strings.</summary>
   Prepend,
+  /// <summary><c>E + F(...)</c> on sets.</summary>
+  Union,
+  /// <summary><c>F(...) - E</c> on sets.</summary>
+  Without,
 }
 
 /// <summary>
@@ -28,19 +32,22 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
   public bool HasAccumulator => Accumulation != Accumulation.None;
 
   /// <summary>
-  /// The loop of a function, or null when it stays as it is. <paramref name="calls"/> are the compiled
-  /// calls of the function in its own body, and <paramref name="strip"/> is <see cref="Erasure.Strip"/>.
+  /// The loop of a function, or null when it stays as it is. <paramref name="compiled"/> are the compiled
+  /// expressions of its body, <paramref name="calls"/> the calls of the function among them, and
+  /// <paramref name="strip"/> is <see cref="Erasure.Strip"/>.
   /// </summary>
-  public static Loop? Of(Function function, IReadOnlyList<FunctionCallExpr> calls, System.Func<Expression, Expression> strip) =>
-    AccumulationOf(function) is { } accumulation && calls.All(call => HasOwnTypeArguments(call) && IsOnThis(call, strip))
+  public static Loop? Of(Function function, IReadOnlyList<Expression> compiled, IReadOnlyList<FunctionCallExpr> calls,
+      System.Func<Expression, Expression> strip) =>
+    AccumulationOf(function, compiled) is { } accumulation && calls.All(call => HasOwnTypeArguments(call) && IsOnThis(call, strip))
       ? new Loop(function, accumulation)
       : null;
 
-  private static Accumulation? AccumulationOf(Function function) {
+  private static Accumulation? AccumulationOf(Function function, IReadOnlyList<Expression> compiled) {
     // The loop adds in another order than the recursion. That is exact for BigInt and not for a
     // bounded newtype, whose range Dafny proved only for the sums of the recursion.
     var isBigInt = TypeFacts.IsBigInt(function.ResultType);
     var isSequence = function.ResultType.NormalizeExpand() is SeqType;
+    var isSet = function.ResultType.NormalizeExpand() is SetType;
     return function.TailRecursion switch {
       Function.TailStatus.TailRecursive => Accumulation.None,
       Function.TailStatus.Accumulate_Add when isBigInt => Accumulation.Sum,
@@ -48,9 +55,18 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
       Function.TailStatus.Accumulate_Mul when isBigInt => Accumulation.Product,
       Function.TailStatus.AccumulateLeft_Concat when isSequence => Accumulation.Append,
       Function.TailStatus.AccumulateRight_Concat when isSequence => Accumulation.Prepend,
+      Function.TailStatus.Accumulate_SetUnion when isSet && IsCallOnTheRight(compiled) => Accumulation.Union,
+      Function.TailStatus.AccumulateRight_SetDifference when isSet => Accumulation.Without,
       _ => null,
     };
   }
+
+  // Whether every union that Dafny marks has the call on its right. Dafny's verdict does not say the side.
+  // With the call on the left, a loop that keeps the order of the elements would add the whole accumulator
+  // again at every step.
+  private static bool IsCallOnTheRight(IReadOnlyList<Expression> compiled) =>
+    !compiled.OfType<BinaryExpr>()
+      .Any(binary => binary.AccumulatesForTailRecursion == BinaryExpr.AccumulationOperand.Right);
 
   // A loop runs with one set of type arguments, so a call at others needs a Dart call.
   private static bool HasOwnTypeArguments(FunctionCallExpr call) =>

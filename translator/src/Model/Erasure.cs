@@ -15,8 +15,10 @@ public sealed class Erasure {
 
   /// <summary>Reads the body of a function, and whether the function becomes a loop.</summary>
   public Erasure(Function function) : this(function.Body!) {
-    var calls = Calls(function).ToList();
-    Loop = Loop.Of(function, calls, Strip);
+    var compiled = Compiled(function.Body!).ToList();
+    // The calls of the function that are left in the Dart.
+    var calls = compiled.OfType<FunctionCallExpr>().Where(call => call.Function == function).ToList();
+    Loop = Loop.Of(function, compiled, calls, Strip);
     IsRecursive = Loop == null && calls.Count > 0;
   }
 
@@ -72,10 +74,6 @@ public sealed class Erasure {
 
   // A tail call of a loop, alone or with an operand that the loop collects.
   private bool IsStep(Expression expr) => Loop != null && (Loop.IsCall(expr) || Loop.Split(expr) != null);
-
-  // The calls of a function that are left in the Dart.
-  private IEnumerable<FunctionCallExpr> Calls(Function function) =>
-    Compiled(function.Body!).OfType<FunctionCallExpr>().Where(call => call.Function == function);
 
   /// <summary>
   /// The compiled expressions directly below a stripped expression. Of a let these are the values of

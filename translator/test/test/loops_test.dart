@@ -9,6 +9,7 @@ import '../cases/loops_accumulators/expected.dart' as sums;
 import '../cases/loops_closures/expected.dart' as closures;
 import '../cases/loops_concat/expected.dart' as lists;
 import '../cases/loops_nested/expected.dart' as nested;
+import '../cases/loops_set_accumulators/expected.dart' as sets;
 import '../cases/modules/expected.dart' as modules;
 import '../cases/recursion_kept/expected.dart' as kept;
 
@@ -153,6 +154,28 @@ void main() {
         closures.firstCovering(groups, strings(['none'])),
         ValueSet<String>.empty(),
       );
+    });
+  });
+
+  group('a set collected in a loop', () {
+    test('iterates as the recursion does, left operand first', () {
+      final names = strings(['b', 'a', 'b', 'c', 'a']);
+      expect(sets.distinct(names).toList(), ['b', 'a', 'c']);
+      final others = ValueSet<String>(['z', 'a']);
+      expect(sets.distinctAnd(names, others).toList(), ['b', 'a', 'c', 'z']);
+      final start = ValueSet<String>(['d', 'b', 'a', 'c', 'e']);
+      expect(sets.without(strings(['c', 'b', 'c']), start).toList(), [
+        'd',
+        'a',
+        'e',
+      ]);
+    });
+
+    test('of 100,000 distinct elements', () {
+      final names = List.generate(100000, (i) => 'n$i');
+      expect(sets.distinct(strings(names)).toList(), names);
+      final start = ValueSet<String>(['first', ...names, 'last']);
+      expect(sets.without(strings(names), start).toList(), ['first', 'last']);
     });
   });
 
