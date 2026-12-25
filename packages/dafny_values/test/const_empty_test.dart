@@ -167,7 +167,8 @@ void main() {
       expect(empty.containsKey(1), isFalse);
       expect(empty.lookup(1), isNull);
       expect(() => empty[1], throwsArgumentError);
-      expect(empty.values, isA<Iterable<int>>());
+      // An iterable of Never would throw here, and isA would accept it.
+      expect(empty.values.followedBy([1]).toList(), [1]);
       expect(empty.values.toList(), isEmpty);
       expect(empty.entries.toList(), isEmpty);
       expect(empty.toMap(), <int, int>{});
