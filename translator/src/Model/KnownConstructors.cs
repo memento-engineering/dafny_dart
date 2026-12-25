@@ -34,7 +34,7 @@ public sealed record Learned(ImmutableHashSet<KnownConstructor>? WhenTrue, Immut
 /// <c>Some&lt;T&gt;</c>, and from there on a <c>None()</c> case is dead code and a switch statement over the
 /// variable no longer counts as exhaustive. The same holds for a hidden field of a variable or of <c>this</c>, and for an
 /// expression whose Dart type is the class of one constructor from the start, such as
-/// <c>Some&lt;T&gt;(x)</c>.
+/// <c>Some&lt;T&gt;(x)</c>, or a lambda that returns one, called where it stands.
 /// </summary>
 public sealed class KnownConstructors {
   private static readonly ImmutableHashSet<KnownConstructor> Nothing = [];
@@ -150,31 +150,54 @@ public sealed class KnownConstructors {
   /// The constructor whose class is the Dart type of an expression, or null when its Dart type is the
   /// sealed class or the datatype has another shape.
   /// </summary>
-  public DatatypeCtor? Of(Expression expr) {
-    expr = erasure.Strip(expr);
-    return expr switch {
-      IdentifierExpr or MemberSelectExpr or SeqSelectExpr =>
-        PlaceOf(expr) is { } place ? known.FirstOrDefault(k => k.Place == place)?.Constructor : null,
-      DatatypeValue { Ctor: { EnclosingDatatype: not TupleTypeDecl } ctor } when
-        program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed => ctor,
-      ITEExpr or NestedMatchExpr => Branches(expr, Of).Distinct().ToList() is [{ } same] ? same : null,
-      _ => null,
-    };
-  }
+  public DatatypeCtor? Of(Expression expr) => Results(expr, OfResult).Distinct().ToList() is [{ } same] ? same : null;
+
+  private DatatypeCtor? OfResult(Expression expr) => expr switch {
+    IdentifierExpr or MemberSelectExpr or SeqSelectExpr =>
+      PlaceOf(expr) is { } place ? known.FirstOrDefault(k => k.Place == place)?.Constructor : null,
+    DatatypeValue { Ctor: { EnclosingDatatype: not TupleTypeDecl } ctor } when
+      program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed => ctor,
+    _ => null,
+  };
 
   /// <summary>
   /// Whether the Dart type of an expression is, or as a record contains, the class of one constructor.
   /// For a choice between records, one such branch is enough.
   /// </summary>
-  public bool IsNarrow(Expression expr) {
+  public bool IsNarrow(Expression expr) => Of(expr) != null
+    || Results(expr, result => AsTuple(result) is { } tuple && tuple.Arguments.Any(IsNarrow)).Contains(true);
+
+  /// <summary>
+  /// Computes something for each expression that an expression has its Dart type from, where Dart knows
+  /// what it learns on the way there. These are the branches of a choice, and what a lambda returns when
+  /// it is called where it stands: a function literal names no result type, so Dart infers it. Any other
+  /// function has a declared result type, which gives the default of <typeparamref name="T"/>.
+  /// <paramref name="calls"/> is how often the value of the expression is called.
+  /// </summary>
+  private List<T?> Results<T>(Expression expr, System.Func<Expression, T> compute, int calls = 0) {
     expr = erasure.Strip(expr);
-    return Of(expr) != null || expr switch {
-      DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } tuple => tuple.Arguments.Any(IsNarrow),
-      ITEExpr or NestedMatchExpr when expr.Type.NormalizeExpand() is UserDefinedType { ResolvedClass: TupleTypeDecl } =>
-        Branches(expr, IsNarrow).Any(narrow => narrow),
-      _ => false,
-    };
+    switch (expr) {
+      case ITEExpr or NestedMatchExpr:
+        return Branches(expr, branch => Results(branch, compute, calls)).SelectMany(results => results).ToList();
+      case ApplyExpr call:
+        return Results(call.Function, compute, calls + 1);
+      case LambdaExpr lambda when calls > 0:
+        return Results(lambda.Body, compute, calls - 1);
+      case LetExpr let:
+        foreach (var (pattern, value) in let.LHSs.Zip(let.RHSs)) {
+          if (pattern.Var is { } bound) {
+            Bind(bound, value);
+          }
+        }
+
+        return Results(let.Body, compute, calls);
+      default:
+        return [calls == 0 ? compute(expr) : default];
+    }
   }
+
+  private static DatatypeValue? AsTuple(Expression expr) =>
+    expr is DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } tuple ? tuple : null;
 
   /// <summary>
   /// Whether a pattern of a match looks at a hidden field whose constructor Dart knows, below the
@@ -203,8 +226,7 @@ public sealed class KnownConstructors {
 
   /// <summary>Whether Dart knows that two expressions have different constructors, so are never equal.</summary>
   public bool AreUnrelated(Expression left, Expression right) =>
-    (erasure.Strip(left), erasure.Strip(right)) is (
-      DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } a, DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } b)
+    (Results(left, AsTuple), Results(right, AsTuple)) is ([{ } a], [{ } b])
       ? a.Arguments.Zip(b.Arguments).Any(pair => AreUnrelated(pair.First, pair.Second))
       : Of(left) is { } first && Of(right) is { } second && first != second;
 
