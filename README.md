@@ -92,8 +92,10 @@ Four rules are worth knowing early:
   the web. Plain `int` and `nat` become `BigInt`.
 - **Reals.** Dafny's `real` is an exact number and becomes `Rational`, an exact fraction. A `double`
   converts in exactly and out with one rounding. A `newtype` over `real` is refused.
-- **Strings.** You can compare and join strings. Length and indexing are refused, because Dafny
-  counts Unicode characters and Dart counts UTF-16 code units.
+- **Strings.** You can compare and join strings. Length and indexing are refused by default, because
+  Dafny counts Unicode characters and Dart counts UTF-16 code units. With the option `--code-points`
+  verified code can take a string apart, so a parser or a codec can be verified when its rule is
+  simpler than its code. Every string of the library is then a `ValueString`.
 - **Equality.** Dafny compares values by content. Generated classes define `==` and `hashCode`
   to match, and sequences, sets, maps and reals use the value types in
   [`packages/dafny_values`](packages/dafny_values).

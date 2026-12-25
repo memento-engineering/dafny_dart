@@ -71,6 +71,16 @@ public static class Literals {
   };
 
   /// <summary>
+  /// The Unicode scalar value of a character literal, or of a literal that is converted to a
+  /// character, or null.
+  /// </summary>
+  public static BigInteger? Character(Expression expr) => Erasure.Unwrap(expr) switch {
+    CharLiteralExpr literal => Emit.CharLiteral.Value(literal),
+    ConversionExpr conversion => Character(conversion.E) ?? Integer(conversion.E),
+    _ => null,
+  };
+
+  /// <summary>
   /// The value of a real literal as a fraction in lowest terms with a positive denominator, with a
   /// minus sign in front of it if there is one, or null.
   /// </summary>

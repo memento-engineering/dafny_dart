@@ -39,7 +39,7 @@ public static class StringLiteral {
   }
 
   // Dafny hands out a character beyond U+FFFF that was typed and not escaped as two surrogates.
-  private static IEnumerable<int> Scalars(IEnumerable<int> characters) {
+  internal static IEnumerable<int> Scalars(IEnumerable<int> characters) {
     int? high = null;
     foreach (var c in characters) {
       if (high is { } first) {
@@ -62,5 +62,22 @@ public static class StringLiteral {
     if (high is { } last) {
       yield return last;
     }
+  }
+}
+
+/// <summary>Writes a Dafny character literal as the Dart int that holds its Unicode scalar value.</summary>
+public static class CharLiteral {
+  /// <summary>The Unicode scalar value, which is the same for every spelling of the character.</summary>
+  public static int Value(CharLiteralExpr literal) =>
+    StringLiteral.Scalars(Util.UnescapedCharacters(unicodeChars: true, (string)literal.Value!, isVerbatimString: false))
+      .Single();
+
+  /// <summary>
+  /// The hexadecimal literal, with the character itself in a comment when it is printable ASCII, as
+  /// in <c>0x7B /* { */</c>.
+  /// </summary>
+  public static string Of(CharLiteralExpr literal) {
+    var value = Value(literal);
+    return value is > 0x20 and < 0x7F ? $"0x{value:X} /* {(char)value} */" : $"0x{value:X}";
   }
 }

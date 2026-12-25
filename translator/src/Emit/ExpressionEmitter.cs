@@ -41,6 +41,7 @@ public sealed partial class ExpressionEmitter {
     expr = erasure.Strip(expr);
     return Real(expr) ?? Arithmetic(expr) ?? expr switch {
       StringLiteralExpr literal => String(literal, place),
+      CharLiteralExpr literal => DartExpr.Primary(CharLiteral.Of(literal)),
       LiteralExpr { Value: bool value } => DartExpr.Primary(value ? "true" : "false"),
       IdentifierExpr id => DartExpr.Primary(names.Local(id.Var)),
       ThisExpr => DartExpr.Primary("this"),
@@ -124,16 +125,18 @@ public sealed partial class ExpressionEmitter {
       case ResolvedOp.Intersection: return Value(e.E0).Dot($"intersection({Value(e.E1).Text})");
       case ResolvedOp.SetDifference: return Value(e.E0).Dot($"difference({Value(e.E1).Text})");
       case ResolvedOp.Subset: return Value(e.E0).Dot($"isSubsetOf({Value(e.E1).Text})");
+      case ResolvedOp.Prefix: return Value(e.E0).Dot($"isPrefixOf({Value(e.E1).Text})");
+      case ResolvedOp.ProperPrefix: return Value(e.E0).Dot($"isProperPrefixOf({Value(e.E1).Text})");
       case ResolvedOp.InSeq or ResolvedOp.InSet or ResolvedOp.InMap: return Contains(e);
       case ResolvedOp.NotInSeq or ResolvedOp.NotInSet or ResolvedOp.NotInMap: return DartExpr.Unary("!", Contains(e));
       case ResolvedOp.Iff or ResolvedOp.EqCommon or ResolvedOp.SetEq or ResolvedOp.SeqEq or ResolvedOp.MapEq:
         return Compare(e, "==", Emit.Binding.Equality);
       case ResolvedOp.NeqCommon or ResolvedOp.SetNeq or ResolvedOp.SeqNeq or ResolvedOp.MapNeq:
         return Compare(e, "!=", Emit.Binding.Equality);
-      case ResolvedOp.Lt: return Compare(e, "<", Emit.Binding.Relational);
-      case ResolvedOp.Le: return Compare(e, "<=", Emit.Binding.Relational);
-      case ResolvedOp.Gt: return Compare(e, ">", Emit.Binding.Relational);
-      case ResolvedOp.Ge: return Compare(e, ">=", Emit.Binding.Relational);
+      case ResolvedOp.Lt or ResolvedOp.LtChar: return Compare(e, "<", Emit.Binding.Relational);
+      case ResolvedOp.Le or ResolvedOp.LeChar: return Compare(e, "<=", Emit.Binding.Relational);
+      case ResolvedOp.Gt or ResolvedOp.GtChar: return Compare(e, ">", Emit.Binding.Relational);
+      case ResolvedOp.Ge or ResolvedOp.GeChar: return Compare(e, ">=", Emit.Binding.Relational);
       default: throw Unsupported(e);
     }
   }

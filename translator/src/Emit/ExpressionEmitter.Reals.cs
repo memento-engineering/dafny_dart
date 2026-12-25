@@ -20,7 +20,7 @@ public sealed partial class ExpressionEmitter {
 
     return expr switch {
       ConversionExpr conversion when TypeFacts.IsReal(conversion.E.Type) => Value(conversion.E),
-      ConversionExpr conversion when TypeFacts.Newtype(conversion.E.Type) != null =>
+      ConversionExpr conversion when TypeFacts.Newtype(conversion.E.Type) != null || TypeFacts.IsChar(conversion.E.Type) =>
         DartExpr.Primary($"{types.Runtime("Rational")}.fromInt({Native(conversion.E).Text})"),
       ConversionExpr conversion =>
         DartExpr.Primary($"{types.Runtime("Rational")}.fromBigInt({Value(conversion.E).Text})"),

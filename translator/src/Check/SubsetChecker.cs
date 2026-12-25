@@ -44,8 +44,9 @@ public sealed class SubsetChecker {
 
     var accepted = program.Declarations.Where(d => !refused.Contains(d)).ToList();
     var names = new NameChecker(program, refusals).Check(accepted, refused);
+    var elements = new ElementParameters(program);
     foreach (var declaration in accepted) {
-      var types = new TypeChecker(program, refusals);
+      var types = new TypeChecker(program, refusals, elements);
       switch (declaration) {
         case DatatypeDecl datatype:
           foreach (var ctor in datatype.Ctors) {
@@ -54,7 +55,7 @@ public sealed class SubsetChecker {
           }
 
           foreach (var function in Datatypes.Functions(datatype).Where(f => !refused.Contains(f))) {
-            CheckFunction(function, names, new TypeChecker(program, refusals));
+            CheckFunction(function, names, new TypeChecker(program, refusals, elements));
           }
 
           break;
@@ -158,11 +159,28 @@ public sealed class SubsetChecker {
         + "use int or a bounded newtype, or leave the function out of the module's default export set");
     }
 
+    foreach (var parameter in function.Ins.Where(p => program.CodePoints && !p.IsGhost && TypeFacts.ContainsChar(p.Type))) {
+      refusals.Add(parameter.Origin, $"parameter '{parameter.Name}' of public function '{function.Name}'",
+        "its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, "
+        + "or make the function private by leaving it out of the module's default export set");
+    }
+
     // A Dart caller hands over the receiver like an argument.
-    if (Members.DatatypeOf(function) is { } datatype && !Members.IsStatic(function) && TypeFacts.ContainsNat(datatype)) {
-      refusals.Add(function.NameNode.Origin, $"receiver of public function '{function.Name}' of datatype '{datatype.Name}'",
+    if (Members.DatatypeOf(function) is not { } datatype || Members.IsStatic(function)) {
+      return;
+    }
+
+    var receiver = $"receiver of public function '{function.Name}' of datatype '{datatype.Name}'";
+    if (TypeFacts.ContainsNat(datatype)) {
+      refusals.Add(function.NameNode.Origin, receiver,
         "the datatype contains nat, and a Dart caller could hand over a value with a negative BigInt; "
         + "use int or a bounded newtype in the field, or leave the function out of the module's default export set");
+    }
+
+    if (program.CodePoints && TypeFacts.ContainsChar(datatype)) {
+      refusals.Add(function.NameNode.Origin, receiver,
+        "the datatype contains char, and a Dart caller could hand over a value with an int that is no Unicode scalar value; "
+        + "use string in the field, or make the function private by leaving it out of the module's default export set");
     }
   }
 }

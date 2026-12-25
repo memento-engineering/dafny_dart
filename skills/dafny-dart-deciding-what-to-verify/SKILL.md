@@ -22,7 +22,8 @@ Ask these in order. Stop at the first "no" and test the logic in Dart instead.
    name, a comma, then the city"), there is nothing to prove.
 3. **Does it fit the subset?** Datatypes, pure functions, `match`, sequences, sets, maps, tuples,
    string equality, bounded integers, and reals as exact fractions. No classes, loops, mutation,
-   lambdas, newtype over `real`, or string length and indexing.
+   lambdas or newtype over `real`. String length and indexing need the option `--code-points`: with it
+   verified code can take a string apart, and without it they are refused.
 4. **Is a wrong answer costly or silent, or are there too many inputs to test?**
 
 Four yeses: verify it. Anything else: write tests.
@@ -36,6 +37,8 @@ Four yeses: verify it. Anything else: write tests.
 - Merging and conflict resolution: the same result in either order, nothing lost.
 - Scheduling and allocation: no overlap, capacity never exceeded.
 - Undo and history: undo reverses the last change exactly.
+- A parser or a codec whose rule is simpler than its code: decoding what was encoded gives it back.
+  Translate it with `--code-points`, which makes every string of the package a `ValueString`.
 
 ## Poor fits, and what to do instead
 
@@ -43,7 +46,8 @@ Four yeses: verify it. Anything else: write tests.
 - I/O, networking, storage, platform calls: tests with fakes.
 - Timers, streams, async orchestration: move the decision into a pure function, prove that, and
   test the wiring.
-- Parsing and text handling: parse in Dart and hand the proven code parsed values.
+- Other parsing and text handling, where the rule would restate the code: parse in Dart and hand the
+  proven code parsed values.
 - Arithmetic that has to round as a `double` does: tests. If the rule itself does not depend on the
   rounding, prove it over exact fractions (`real`) or whole units such as cents, and convert at the
   boundary.
@@ -59,7 +63,7 @@ Four yeses: verify it. Anything else: write tests.
 
 - Name the rule you would prove, in one plain sentence. The user must agree with it: a proof
   shows the code meets the rule, not that the rule is what they meant.
-- Say what stays in Dart: parsing, I/O, the adapter between their types and the proven ones.
+- Say what stays in Dart: parsing that is not itself proven, I/O, the adapter between their types and the proven ones.
 - Say what it costs: a second language in the repository, a proof to maintain, and Dafny plus
   .NET for whoever changes the proven code. People who only use the package need Dart alone, at
   version 3.13 or later (Flutter 3.47 or later).
