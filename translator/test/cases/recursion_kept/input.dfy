@@ -30,9 +30,9 @@ module Kept {
     if |flags| == 0 || |flags| > 1000 then 0 else 1 + Tally(flags[1..])
   }
 
-  /** The [names] as a set. A union is not collected in a loop. */
+  /** The [names] as a set. A union with the call on the left is not collected in a loop. */
   function Distinct(names: seq<string>): set<string> {
-    if |names| == 0 then {} else {names[0]} + Distinct(names[1..])
+    if |names| == 0 then {} else Distinct(names[1..]) + {names[0]}
   }
 
   /** Zero. Each call has another type argument. */

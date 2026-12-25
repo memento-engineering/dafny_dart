@@ -84,12 +84,12 @@ Count tally(ValueSeq<bool> flags) => flags.isEmpty || flags.length > 1000
     ? Count._(0)
     : Count._(1 + tally(flags.sublist(1)));
 
-/// The [names] as a set. A union is not collected in a loop.
+/// The [names] as a set. A union with the call on the left is not collected in a loop.
 ///
 /// Recursive: a large input can overflow the stack.
 ValueSet<String> distinct(ValueSeq<String> names) => names.isEmpty
     ? .empty()
-    : ValueSet<String>([names[0]]).union(distinct(names.sublist(1)));
+    : distinct(names.sublist(1)).union(ValueSet<String>([names[0]]));
 
 /// Zero. Each call has another type argument.
 ///

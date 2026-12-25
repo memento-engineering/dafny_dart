@@ -151,15 +151,18 @@ Dafny. The limits below apply to the code that runs.
 
 A function that Dafny classifies as tail recursive becomes a `while` loop in Dart and takes input
 of any length. So put the recursive call where the body ends: the whole body, a branch of an `if`
-or a case of a `match`. One operand may surround it: `+`, `-` or `*` on `int` or `nat`, or `+` on
-a sequence or string.
+or a case of a `match`. One operand may surround it: `+`, `-` or `*` on `int` or `nat`, `+` on a
+sequence or string, or on sets a union with the call on the right, `E + F(...)`, or a difference
+with the call on the left, `F(...) - E`.
+For a set, put the call on the right of `+` or on the left of `-`.
 
 Every other recursion stays recursion, and a large input can overflow the stack. The generated
 doc comment then ends with `Recursive: a large input can overflow the stack.` This happens with
 a recursive call under `&&`, `||` or `==>`, passed as an argument or bound by a `var`; with two
-recursive calls in one expression; with an accumulator over a set, a `real` or a bounded newtype;
-and with functions that call each other (these get no note). A `real` result is not collected in a
-loop, but a plain tail call may carry a `real` parameter.
+recursive calls in one expression; with a union of sets with the call on the left; with an
+accumulator over a `real` or a bounded newtype; and with functions that call each other (these get
+no note). A `real` result is not collected in a loop, but a plain tail call may carry a `real`
+parameter.
 
 ```dafny
 // Stays recursive: the call is under `&&`.
