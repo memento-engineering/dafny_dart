@@ -29,10 +29,12 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
 
   /// <summary>
   /// The loop of a function, or null when it stays as it is. <paramref name="calls"/> are the compiled
-  /// calls of the function in its own body.
+  /// calls of the function in its own body, and <paramref name="strip"/> is <see cref="Erasure.Strip"/>.
   /// </summary>
-  public static Loop? Of(Function function, IEnumerable<FunctionCallExpr> calls) =>
-    AccumulationOf(function) is { } accumulation && calls.All(HasOwnTypeArguments) ? new Loop(function, accumulation) : null;
+  public static Loop? Of(Function function, IReadOnlyList<FunctionCallExpr> calls, System.Func<Expression, Expression> strip) =>
+    AccumulationOf(function) is { } accumulation && calls.All(call => HasOwnTypeArguments(call) && IsOnThis(call, strip))
+      ? new Loop(function, accumulation)
+      : null;
 
   private static Accumulation? AccumulationOf(Function function) {
     // The loop adds in another order than the recursion. That is exact for BigInt and not for a
@@ -52,8 +54,12 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
 
   // A loop runs with one set of type arguments, so a call at others needs a Dart call.
   private static bool HasOwnTypeArguments(FunctionCallExpr call) =>
-    call.TypeApplication_JustFunction.Zip(call.Function.TypeArgs)
+    Members.TypeArguments(call).Zip(Members.TypeParameters(call.Function))
       .All(pair => pair.First.NormalizeExpand().AsTypeParameter == pair.Second);
+
+  // A loop assigns the parameters and cannot assign `this`. Dafny's verdict does not look at the receiver.
+  private static bool IsOnThis(FunctionCallExpr call, System.Func<Expression, Expression> strip) =>
+    Members.Receiver(call) is not { } receiver || strip(receiver) is ThisExpr;
 
   /// <summary>Whether an expression is a call of the function to itself.</summary>
   public bool IsCall(Expression expr) => expr is FunctionCallExpr call && call.Function == Function;

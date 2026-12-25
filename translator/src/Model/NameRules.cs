@@ -49,7 +49,7 @@ public static class NameRules {
   /// the members of every object.
   /// </summary>
   public static bool IsNoTypeName(string name) =>
-    name is "get" or "main" or "other" or "value" or "_value" or "values" || ObjectMembers.Contains(name);
+    name is "get" or "main" or "other" or "value" or "_value" or "values" || IsObjectMember(name);
 
   /// <summary>Why no Dart name can be made from a Dafny name, or null when one can.</summary>
   public static string? Problem(string name) =>
@@ -77,8 +77,11 @@ public static class NameRules {
   /// <summary>The name of a datatype field.</summary>
   public static string Field(string name, bool codePoints) {
     var dart = Plain(name, codePoints);
-    return ObjectMembers.Contains(dart) ? dart + "_" : dart;
+    return IsObjectMember(dart) ? dart + "_" : dart;
   }
+
+  /// <summary>Whether every Dart object has a member of this name.</summary>
+  public static bool IsObjectMember(string name) => ObjectMembers.Contains(name);
 
   /// <summary>Whether a Dart enum cannot have a value of this name.</summary>
   public static bool IsEnumMember(string name) => EnumMembers.Contains(name);

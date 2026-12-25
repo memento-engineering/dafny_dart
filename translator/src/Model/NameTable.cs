@@ -33,14 +33,23 @@ public sealed class NameTable {
   /// <summary>Records the name of an enum value, which is qualified by its enum wherever it is used.</summary>
   public void AddEnumValue(DatatypeCtor ctor, string name) => names[ctor] = name;
 
+  /// <summary>
+  /// Records the name of a function declared in a datatype, which only the class of the datatype has.
+  /// </summary>
+  public void AddMember(Function function, string name) => names[function] = name;
+
   /// <summary>Records that a variable becomes the parameter of a Dart closure, which has a rule of its own.</summary>
   public void AddClosureParameter(IVariable variable) => closureParameters.Add(variable);
 
   /// <summary>Whether the library has a top-level declaration of this Dart name.</summary>
-  public bool IsTopLevel(string name) => topLevel.ContainsKey(name);
+  public bool IsTopLevel(string name) => TopLevel(name) != null;
+
+  /// <summary>The top-level declaration of the library that has this Dart name, or null.</summary>
+  public Declaration? TopLevel(string name) => topLevel.GetValueOrDefault(name);
 
   /// <summary>
-  /// The Dart name of a function, a type, the class of a constructor or an enum value (unqualified).
+  /// The Dart name of a function, a type, the class of a constructor or, both unqualified, an enum value
+  /// or a method.
   /// </summary>
   public string Of(Declaration declaration) =>
     names.TryGetValue(declaration, out var name)
@@ -107,11 +116,13 @@ public sealed class NameTable {
       .Where(group => group.Count() == 1)
       .ToDictionary(group => group.Key, group => group.Single().Dart);
 
-  /// <summary>An enum value with its enum in front; any other name as it is.</summary>
+  /// <summary>An enum value and a method with their class in front; any other name as it is.</summary>
   public string Qualified(Declaration declaration) => Qualified(declaration, Of(declaration));
 
   private string Qualified(Declaration declaration, string name) =>
-    declaration is DatatypeCtor ctor && ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Enum
-      ? $"{Of(ctor.EnclosingDatatype!)}.{name}"
-      : name;
+    declaration switch {
+      DatatypeCtor { EnclosingDatatype: { } owner } when ShapeOf(owner) == DatatypeShape.Enum => $"{Of(owner)}.{name}",
+      Function function when Members.DatatypeOf(function) is { } owner => $"{Of(owner)}.{name}",
+      _ => name,
+    };
 }
