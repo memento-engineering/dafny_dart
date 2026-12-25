@@ -1,5 +1,5 @@
-// Default values that are not Dart constants: a BigInt, a collection, another parameter, a function
-// call, and a constructor whose type argument is a type parameter of the function.
+// Default values that are not Dart constants: a BigInt, a collection with an element, another
+// parameter, a function call, and a constructor with a type parameter of the function.
 module Calls {
   datatype Option<T> = None | Some(value: T)
 
@@ -11,7 +11,7 @@ module Calls {
     a + b
   }
 
-  function Names(first: string, rest: seq<string> := []): seq<string> {
+  function Names(first: string, rest: seq<string> := ["x"]): seq<string> {
     [first] + rest
   }
 

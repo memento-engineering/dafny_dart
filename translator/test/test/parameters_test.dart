@@ -40,6 +40,51 @@ void main() {
     expect(defaults.flagged('x'), const defaults.Note('x', pinned: true));
   });
 
+  test('an empty default is an empty collection, and no call changes it', () {
+    const sheet = defaults.Sheet('s');
+    expect(
+      sheet,
+      defaults.Sheet(
+        's',
+        ValueSeq<String>([]),
+        ValueSet<String>([]),
+        ValueMap<String, defaults.Rate>({}),
+      ),
+    );
+    expect(defaults.worded(), ValueSeq<String>([]));
+    expect(defaults.unpacked(), ValueSeq<String>([]));
+    expect(
+      defaults.chosen(),
+      defaults.Some<ValueSeq<String>>(ValueSeq<String>([])),
+    );
+    expect(defaults.titled('x'), 'x');
+
+    final rate = defaults.Rate(5);
+    final seq = defaults.appended('a');
+    final set = defaults.tagged('a');
+    final map = defaults.rated('a', rate);
+    expect(seq.toList(), ['a']);
+    expect(set.toList(), ['a']);
+    expect(map.toMap(), {'a': rate});
+    expect(defaults.appended('b').toList(), ['b']);
+    expect(defaults.tagged('b').toList(), ['b']);
+    expect(defaults.rated('b', rate).toMap(), {'b': rate});
+
+    // Adding to the first results does not reach the defaults either.
+    expect(defaults.appended('c', seq).toList(), ['a', 'c']);
+    expect(defaults.tagged('c', set).toList(), ['a', 'c']);
+    expect(defaults.rated('c', rate, map).toMap(), {'a': rate, 'c': rate});
+    expect(defaults.appended('d').toList(), ['d']);
+    expect(defaults.tagged('d').toList(), ['d']);
+    expect(defaults.rated('d', rate).toMap(), {'d': rate});
+    expect(const defaults.Sheet('s'), sheet);
+    expect(sheet.rows.isEmpty && sheet.tags.isEmpty, isTrue);
+    expect(sheet.notes.isEmpty, isTrue);
+
+    expect(defaults.alone('a'), defaults.appended('a'));
+    expect(defaults.blank('s'), sheet);
+  });
+
   test('named arguments reach their parameters', () {
     final entry = named.make('s', file: 'f');
     expect(entry, const named.Entry(slug: 's', file: 'f', pinned: false));
