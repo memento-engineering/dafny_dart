@@ -53,13 +53,16 @@ caller passes one in.**
 3. **A public function takes no character, at any depth of a parameter's type.** A caller could pass an
    integer that the proof ruled out. This extends rule 4 of
    `dafny_dart#the-default-export-set-decides-what-dart-can-call-and-it-must-be-total`, which speaks of
-   natural numbers, for the same reason. A string is allowed, because no string holds anything but
-   characters, and result types stay unrestricted.
+   natural numbers, for the same reason. The value that a public method is called on counts as a
+   parameter, as rule 4 of
+   `dafny_dart#a-function-declared-in-a-datatype-becomes-a-method-of-its-dart-class` has it. A string is
+   allowed, because no string holds anything but characters, and result types stay unrestricted.
 4. **A sequence of characters is always the string type and never a sequence of integers, and the
    translator never converts between the two.** So a character is refused as a type argument where the
    function or the datatype holds a sequence of that type parameter, and it is accepted everywhere else.
    `docs/subset.md` defines under Types when a declaration holds one. What a function does inside its
-   body does not count, because such a sequence never meets a string.
+   body does not count, because such a sequence never meets a string. A function declared in a datatype is
+   judged by its own signature, so one that holds a sequence does not keep characters out of the datatype.
 5. **A character is no default value.**
    `dafny_dart#named-and-optional-dart-parameters-come-only-from-the-dafny` closes that list. This entry
    follows it and does not amend it.

@@ -42,25 +42,19 @@ bool listed(ValueString status, ValueSeq<ValueString> known) =>
 /// [names] as a path, each followed by a slash, and then a dot.
 ValueString path(ValueSeq<ValueString> names) {
   ValueString acc = .empty();
-  while (true) {
-    if (names.isEmpty) {
-      return acc + ValueString('.');
-    }
-    acc += names[0] + ValueString('/');
-    names = names.sublist(1);
+  for (final item in names) {
+    acc += item + ValueString('/');
   }
+  return acc + ValueString('.');
 }
 
 /// [names] joined from the last to the first.
 ValueString backwards(ValueSeq<ValueString> names) {
   ValueString acc = .empty();
-  while (true) {
-    if (names.isEmpty) {
-      return acc;
-    }
-    acc = names[0] + acc;
-    names = names.sublist(1);
+  for (final item in names) {
+    acc = item + acc;
   }
+  return acc;
 }
 
 ValueString kind(ValueString status) {
@@ -131,14 +125,12 @@ ValueMap<ValueString, ValueString> relabelled() =>
     });
 
 ValueString last(ValueSeq<ValueString> names, ValueString found) {
-  while (true) {
-    if (names.isEmpty) {
-      return found;
-    }
-    if (names[0] == .empty()) {
-      (names, found) = (names.sublist(1), ValueString.empty());
+  for (final item in names) {
+    if (item == .empty()) {
+      found = ValueString.empty();
       continue;
     }
-    (names, found) = (names.sublist(1), names[0]);
+    found = item;
   }
+  return found;
 }

@@ -15,15 +15,12 @@ ValueSet<String> firstCovering(
   ValueSeq<ValueSet<String>> groups,
   ValueSeq<String> wanted,
 ) {
-  while (true) {
-    if (groups.isEmpty) {
-      return .empty();
+  for (final item in groups) {
+    if (wanted.every((name) => item.contains(name))) {
+      return item;
     }
-    if (wanted.every((name) => groups[0].contains(name))) {
-      return groups[0];
-    }
-    groups = groups.sublist(1);
   }
+  return .empty();
 }
 
 /// Whether each of [groups] shares a name with the one before it, [previous] at first.
@@ -32,16 +29,13 @@ bool chained(
   ValueSet<String> previous,
   bool holds,
 ) {
-  while (true) {
-    if (groups.isEmpty) {
-      return holds;
-    }
-    (groups, previous, holds) = (
-      groups.sublist(1),
-      groups[0],
-      holds && groups[0].any((name) => previous.contains(name)),
+  for (final item in groups) {
+    (previous, holds) = (
+      item,
+      holds && item.any((name) => previous.contains(name)),
     );
   }
+  return holds;
 }
 
 /// [names] less every name in one of [bans].
@@ -49,30 +43,22 @@ ValueSet<String> unbanned(
   ValueSet<String> names,
   ValueSeq<ValueSet<String>> bans,
 ) {
-  while (true) {
-    if (bans.isEmpty) {
-      return names;
-    }
-    (names, bans) = (
-      ValueSet<String>([
-        for (final name in names)
-          if (!bans[0].contains(name)) name,
-      ]),
-      bans.sublist(1),
-    );
+  for (final item in bans) {
+    names = ValueSet<String>([
+      for (final name in names)
+        if (!item.contains(name)) name,
+    ]);
   }
+  return names;
 }
 
 /// How many of [groups] hold every one of [wanted].
 BigInt covering(ValueSeq<ValueSet<String>> groups, ValueSeq<String> wanted) {
   BigInt acc = BigInt.zero;
-  while (true) {
-    if (groups.isEmpty) {
-      return acc;
-    }
-    acc += wanted.every((name) => groups[0].contains(name))
+  for (final item in groups) {
+    acc += wanted.every((name) => item.contains(name))
         ? BigInt.one
         : BigInt.zero;
-    groups = groups.sublist(1);
   }
+  return acc;
 }

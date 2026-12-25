@@ -57,14 +57,21 @@ public static class TypeFacts {
   /// Whether a value of the type can hold a <c>nat</c>, at any depth: in type arguments, tuple
   /// components, synonyms and the compiled fields of datatypes.
   /// </summary>
-  public static bool ContainsNat(Type type) =>
-    Contains(type, part => IsNat((part as UserDefinedType)?.ResolvedClass), []);
+  public static bool ContainsNat(Type type) => Contains(type, IsNat, []);
+
+  /// <summary>Whether a value of the datatype can hold a <c>nat</c> in a compiled field, at any depth.</summary>
+  public static bool ContainsNat(DatatypeDecl datatype) => Contains(datatype, IsNat, [datatype]);
 
   /// <summary>
   /// Whether a value of the type can hold a <c>char</c>, at the same depths. A string does not count:
   /// no string holds anything but characters, however Dart made it.
   /// </summary>
   public static bool ContainsChar(Type type) => Contains(type, part => part is CharType, []);
+
+  /// <summary>Whether a value of the datatype can hold a <c>char</c> in a compiled field, at the same depths.</summary>
+  public static bool ContainsChar(DatatypeDecl datatype) => Contains(datatype, part => part is CharType, [datatype]);
+
+  private static bool IsNat(Type type) => IsNat((type as UserDefinedType)?.ResolvedClass);
 
   private static bool Contains(Type type, System.Func<Type, bool> isSought, HashSet<TopLevelDecl> visited) {
     type = type.Normalize();
@@ -83,9 +90,11 @@ public static class TypeFacts {
 
     return declaration switch {
       TypeSynonymDeclBase synonym => Contains(synonym.Rhs, isSought, visited),
-      DatatypeDecl datatype => datatype.Ctors.SelectMany(Datatypes.CompiledFields)
-        .Any(field => Contains(field.Type, isSought, visited)),
+      DatatypeDecl datatype => Contains(datatype, isSought, visited),
       _ => false,
     };
   }
+
+  private static bool Contains(DatatypeDecl datatype, System.Func<Type, bool> isSought, HashSet<TopLevelDecl> visited) =>
+    datatype.Ctors.SelectMany(Datatypes.CompiledFields).Any(field => Contains(field.Type, isSought, visited));
 }

@@ -7,23 +7,30 @@ public sealed class DatatypeEmitter {
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly DocComments docs;
+  private readonly FunctionEmitter functions;
   private readonly ParameterEmitter parameters;
 
-  /// <summary>Creates the emitter for one library.</summary>
-  public DatatypeEmitter(NameTable names, TypeEmitter types, DocComments docs) {
+  /// <summary>Creates the emitter for one library, whose methods <paramref name="functions"/> writes.</summary>
+  public DatatypeEmitter(NameTable names, TypeEmitter types, DocComments docs, FunctionEmitter functions) {
     this.names = names;
     this.types = types;
     this.docs = docs;
+    this.functions = functions;
     parameters = new ParameterEmitter(names, types);
   }
 
   /// <summary>Returns the top-level Dart declarations of a datatype, in order.</summary>
   public IEnumerable<string> Emit(IndDatatypeDecl datatype) => names.ShapeOf(datatype) switch {
     DatatypeShape.Enum => [Enum(datatype)],
-    DatatypeShape.Record => [docs.Of(datatype) + FinalClass(datatype, datatype.Ctors[0], names.Of(datatype), parent: "")],
+    DatatypeShape.Record => [docs.Of(datatype) + FinalClass(datatype, datatype.Ctors[0], names.Of(datatype), parent: "",
+      Methods(datatype))],
     _ => [SealedClass(datatype), .. datatype.Ctors.Select(ctor => docs.Of(ctor)
-      + FinalClass(datatype, ctor, names.Of(ctor), $" extends {names.Of(datatype)}{types.Parameters(datatype.TypeArgs)}"))],
+      + FinalClass(datatype, ctor, names.Of(ctor), $" extends {names.Of(datatype)}{types.Parameters(datatype.TypeArgs)}", methods: []))],
   };
+
+  // The functions declared in the datatype. They are written once, on the class that stands for the
+  // datatype, and no subclass overrides one.
+  private IEnumerable<string> Methods(IndDatatypeDecl datatype) => Datatypes.Functions(datatype).Select(functions.Emit);
 
   private string Enum(IndDatatypeDecl datatype) {
     var values = "";
@@ -32,20 +39,24 @@ public sealed class DatatypeEmitter {
       values += (doc == "" ? "" : values == "" ? "\n" : "\n\n") + $"{doc}{names.Of(ctor)}, ";
     }
 
-    return $"{docs.Of(datatype)}enum {names.Of(datatype)} {{ {values}}}";
+    var methods = string.Join("\n\n", Methods(datatype));
+    var body = methods == "" ? values : $"{values.TrimEnd(',', ' ')};\n\n{methods}\n";
+    return $"{docs.Of(datatype)}enum {names.Of(datatype)} {{ {body}}}";
   }
 
   private string SealedClass(IndDatatypeDecl datatype) {
     var name = names.Of(datatype);
-    var getters = Datatypes.CompiledFields(datatype.Ctors[0])
+    var members = Datatypes.CompiledFields(datatype.Ctors[0])
       .Where(field => Datatypes.IsInEveryConstructor(datatype, field.Name))
       .Select(field => $"{docs.Of(field)}{types.Written(field.Type)} get {names.Field(datatype, field)};")
+      .Concat(Methods(datatype))
       .ToList();
     return $"{docs.Of(datatype)}sealed class const {name}{types.Parameters(datatype.TypeArgs)}()"
-      + (getters.Count == 0 ? ";" : $" {Members(getters)}");
+      + (members.Count == 0 ? ";" : $" {Body(members)}");
   }
 
-  private string FinalClass(IndDatatypeDecl datatype, DatatypeCtor ctor, string name, string parent) {
+  private string FinalClass(IndDatatypeDecl datatype, DatatypeCtor ctor, string name, string parent,
+    IEnumerable<string> methods) {
     var fields = Datatypes.CompiledFields(ctor).ToList();
     var fieldNames = fields.Select(field => names.Field(datatype, field)).ToList();
     var isSealed = parent != "";
@@ -62,12 +73,13 @@ public sealed class DatatypeEmitter {
     var text = string.Join(", ", fieldNames.Select(f => $"${f}"));
     // A subclass is private itself, so its constructor needs no name.
     var constructor = !isSealed && names.IsProvidedOnly(datatype) ? "._" : "";
-    return $"final class const {name}{types.Parameters(datatype.TypeArgs)}{constructor}({header}){parent} " + Members([
+    return $"final class const {name}{types.Parameters(datatype.TypeArgs)}{constructor}({header}){parent} " + Body([
       $"@override\nbool operator ==(Object other) => {equality};",
       $"@override\nint get hashCode => {hash};",
       $"@override\nString toString() => '{name}({text})';",
+      .. methods,
     ]);
   }
 
-  private static string Members(IEnumerable<string> members) => $"{{\n{string.Join("\n\n", members)}\n}}";
+  private static string Body(IEnumerable<string> members) => $"{{\n{string.Join("\n\n", members)}\n}}";
 }

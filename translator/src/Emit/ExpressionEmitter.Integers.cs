@@ -152,17 +152,15 @@ public sealed partial class ExpressionEmitter {
 
   private bool IsAtom(Expression expr) {
     expr = erasure.Strip(expr);
-    return Literals.Integer(expr) is { } literal ? BigInteger.Abs(literal) <= LargestSmallLiteral : IsCardinality(expr);
+    return Literals.Integer(expr) is { } literal ? BigInteger.Abs(literal) <= LargestSmallLiteral : EmptinessTest.IsCardinality(expr);
   }
-
-  private static bool IsCardinality(Expression expr) => expr is UnaryOpExpr { Op: UnaryOpExpr.Opcode.Cardinality };
 
   private DartExpr? Cardinality(Expression expr) =>
     expr is UnaryOpExpr { Op: UnaryOpExpr.Opcode.Cardinality } cardinality ? Value(cardinality.E) : null;
 
   private DartExpr Compare(BinaryExpr e, string op, Binding binds) {
-    if (EmptinessTest(e) is { } test) {
-      return test.Collection.Dot(test.IsEmpty ? "isEmpty" : "isNotEmpty");
+    if (EmptinessTest.Of(e, erasure) is { } test) {
+      return Value(test.Collection).Dot(test.IsEmpty ? "isEmpty" : "isNotEmpty");
     }
 
     var native = IsNative(e.E0.Type) || (IsSmall(e.E0) && IsSmall(e.E1));
@@ -188,34 +186,6 @@ public sealed partial class ExpressionEmitter {
     return expr is ConversionExpr conversion ? NativeNewtype(conversion.E)
       : IsComputed(expr) ? null
       : TypeFacts.Newtype(expr.Type);
-  }
-
-  /// <summary>Reads a comparison of a length with 0 or 1 that asks whether the collection is empty.</summary>
-  private (DartExpr Collection, bool IsEmpty)? EmptinessTest(BinaryExpr e) {
-    var (left, op, right) = (erasure.Strip(e.E0), e.ResolvedOp, erasure.Strip(e.E1));
-    if (IsCardinality(right)) {
-      (left, right) = (right, left);
-      op = op switch {
-        ResolvedOp.Lt => ResolvedOp.Gt,
-        ResolvedOp.Le => ResolvedOp.Ge,
-        ResolvedOp.Gt => ResolvedOp.Lt,
-        ResolvedOp.Ge => ResolvedOp.Le,
-        _ => op,
-      };
-    }
-
-    if (!IsCardinality(left) || Literals.Integer(right) is not { } bound) {
-      return null;
-    }
-
-    bool? isEmpty = op switch {
-      ResolvedOp.EqCommon or ResolvedOp.Le when bound.IsZero => true,
-      ResolvedOp.NeqCommon or ResolvedOp.Gt when bound.IsZero => false,
-      ResolvedOp.Lt when bound.IsOne => true,
-      ResolvedOp.Ge when bound.IsOne => false,
-      _ => null,
-    };
-    return isEmpty is { } answer ? (Cardinality(left)!.Value, answer) : null;
   }
 
   /// <summary>An index or a slice bound: a Dart int.</summary>

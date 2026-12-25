@@ -1,20 +1,23 @@
 using System.Collections.Immutable;
-using DafnyDart.Model;
 using ResolvedOp = Microsoft.Dafny.BinaryExpr.ResolvedOpcode;
 
-namespace DafnyDart.Check;
+namespace DafnyDart.Model;
 
 /// <summary>
-/// A variable, followed by zero or more reads of hidden fields. These are what Dart gives a narrower
-/// type after a test. It does so for a private final field and not for a public one, so a field of a
-/// datatype that Dart callers can look into is never part of a place, and neither is a tuple component.
+/// A variable or <c>this</c>, followed by zero or more reads of hidden fields. These are what Dart gives a
+/// narrower type after a test, except for <c>this</c> itself, which always keeps its type. It does so for
+/// a private final field and not for a public one, so a field of a datatype that Dart callers can look
+/// into is never part of a place, and neither is a tuple component.
 /// </summary>
-/// <param name="Variable">Where the place starts.</param>
-/// <param name="Owner">The place whose field this is, or null for the variable itself.</param>
-/// <param name="Field">The Dafny name of the field, or null for the variable itself.</param>
-public sealed record Place(IVariable Variable, Place? Owner = null, string? Field = null) {
+/// <param name="Variable">Where the place starts, or null when it starts at <c>this</c>.</param>
+/// <param name="Owner">The place whose field this is, or null for the start itself.</param>
+/// <param name="Field">The Dafny name of the field, or null for the start itself.</param>
+public sealed record Place(IVariable? Variable, Place? Owner = null, string? Field = null) {
   /// <summary>The place of a field of the value that is here.</summary>
   public Place Of(string field) => new(Variable, this, field);
+
+  /// <summary>Whether Dart can give the value here a narrower type.</summary>
+  public bool CanBeNarrowed => Variable != null || Owner != null;
 }
 
 /// <summary>A place that Dart knows to hold a value of one constructor.</summary>
@@ -29,7 +32,7 @@ public sealed record Learned(ImmutableHashSet<KnownConstructor>? WhenTrue, Immut
 /// <summary>
 /// Follows Dart's type promotion. After <c>option is Some&lt;T&gt;</c> Dart gives the variable the type
 /// <c>Some&lt;T&gt;</c>, and from there on a <c>None()</c> case is dead code and a switch statement over the
-/// variable no longer counts as exhaustive. The same holds for a hidden field of a variable, and for an
+/// variable no longer counts as exhaustive. The same holds for a hidden field of a variable or of <c>this</c>, and for an
 /// expression whose Dart type is the class of one constructor from the start, such as
 /// <c>Some&lt;T&gt;(x)</c>.
 /// </summary>
@@ -38,13 +41,19 @@ public sealed class KnownConstructors {
 
   private readonly CompiledProgram program;
   private readonly Erasure erasure;
+  private readonly IVariable? walked;
   private readonly Dictionary<IVariable, Learned> conditions = [];
   private ImmutableHashSet<KnownConstructor> known = Nothing;
 
-  /// <summary>Creates the tracker for one function body.</summary>
-  public KnownConstructors(CompiledProgram program, Erasure erasure) {
+  /// <summary>
+  /// Creates the tracker for one function body. With <paramref name="walked"/>, a sequence parameter,
+  /// it follows a loop over that sequence, where the first element is a variable. The parameter stands
+  /// for that variable: a sequence has no constructor of its own, and a walk uses it in no other way.
+  /// </summary>
+  public KnownConstructors(CompiledProgram program, Erasure erasure, IVariable? walked = null) {
     this.program = program;
     this.erasure = erasure;
+    this.walked = walked;
   }
 
   /// <summary>Runs <paramref name="visit"/> where <paramref name="learned"/> holds as well.</summary>
@@ -93,7 +102,7 @@ public sealed class KnownConstructors {
         var ctor = Datatypes.TestedBy(discriminator);
         return program.ShapeOf(ctor.EnclosingDatatype!) switch {
           DatatypeShape.Record => Constant(true),
-          DatatypeShape.Sealed when PlaceOf(discriminator.Obj) is { } place =>
+          DatatypeShape.Sealed when PlaceOf(discriminator.Obj) is { CanBeNarrowed: true } place =>
             new Learned([new KnownConstructor(place, ctor)], Nothing),
           _ => new Learned(Nothing, Nothing),
         };
@@ -111,7 +120,7 @@ public sealed class KnownConstructors {
       case DisjunctivePattern either:
         return either.Alternatives.Select(p => FromPattern(place, p)).Aggregate((a, b) => a.Intersect(b));
       case IdPattern { Ctor: { } ctor } constructor:
-        var learned = program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed
+        var learned = place.CanBeNarrowed && program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed
           ? Nothing.Add(new KnownConstructor(place, ctor))
           : Nothing;
         return ctor.Formals.Zip(constructor.Arguments ?? [])
@@ -122,8 +131,12 @@ public sealed class KnownConstructors {
     }
   }
 
+  // The place of an expression, or null when Dart promotes no such expression. The first element of the
+  // walked sequence is a variable in the Dart, so a hidden field of it is a place too.
   private Place? PlaceOf(Expression expr) => erasure.Strip(expr) switch {
+    SeqSelectExpr first when walked != null && Walk.IsFirst(first, walked, erasure) => new Place(walked),
     IdentifierExpr id => new Place(id.Var),
+    ThisExpr => new Place(Variable: null),
     MemberSelectExpr { Member: DatatypeDestructor { EnclosingClass: DatatypeDecl datatype } field } select
       when IsPartOfPlaces(datatype, field.Name) => PlaceOf(select.Obj)?.Of(field.Name),
     _ => null,
@@ -140,7 +153,8 @@ public sealed class KnownConstructors {
   public DatatypeCtor? Of(Expression expr) {
     expr = erasure.Strip(expr);
     return expr switch {
-      IdentifierExpr or MemberSelectExpr => PlaceOf(expr) is { } place ? known.FirstOrDefault(k => k.Place == place)?.Constructor : null,
+      IdentifierExpr or MemberSelectExpr or SeqSelectExpr =>
+        PlaceOf(expr) is { } place ? known.FirstOrDefault(k => k.Place == place)?.Constructor : null,
       DatatypeValue { Ctor: { EnclosingDatatype: not TupleTypeDecl } ctor } when
         program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed => ctor,
       ITEExpr or NestedMatchExpr => Branches(expr, Of).Distinct().ToList() is [{ } same] ? same : null,
@@ -193,6 +207,56 @@ public sealed class KnownConstructors {
       DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } a, DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } b)
       ? a.Arguments.Zip(b.Arguments).Any(pair => AreUnrelated(pair.First, pair.Second))
       : Of(left) is { } first && Of(right) is { } second && first != second;
+
+  /// <summary>
+  /// Whether Dart's analyzer would report something in a compiled expression, because it knows a
+  /// constructor there: a test that is always true, a match with dead cases, or an equality of two
+  /// values that are never equal. These are the questions the checker asks, in the same places.
+  /// </summary>
+  public bool HasReport(Expression expr) {
+    expr = erasure.Strip(expr);
+    switch (expr) {
+      case MemberSelectExpr { Member: DatatypeDiscriminator } test when Of(test.Obj) == Datatypes.TestedBy(test):
+      case BinaryExpr { ResolvedOp: ResolvedOp.EqCommon or ResolvedOp.NeqCommon } equality
+          when AreUnrelated(equality.E0, equality.E1):
+        return true;
+      case ITEExpr conditional:
+        var outcome = From(conditional.Test);
+        return HasReport(conditional.Test)
+          || With(outcome.WhenTrue, () => HasReport(conditional.Thn))
+          || With(outcome.WhenFalse, () => HasReport(conditional.Els));
+      case BinaryExpr { ResolvedOp: ResolvedOp.And or ResolvedOp.Or or ResolvedOp.Imp } binary:
+        var left = From(binary.E0);
+        return HasReport(binary.E0)
+          || With(binary.ResolvedOp == ResolvedOp.Or ? left.WhenFalse : left.WhenTrue, () => HasReport(binary.E1));
+      case ComprehensionExpr comprehension when CollectionRange.Of(comprehension) is { } range:
+        return HasReport(range.Source) || HasReport(range.Conditions, comprehension.Term);
+      case NestedMatchExpr match:
+        return IsNarrow(match.Source) || LooksAtKnownField(match) || HasReport(match.Source)
+          || match.Cases.Any(c => With(FromCase(match.Source, c.Pat), () => HasReport(c.Body)));
+      case LetExpr let:
+        foreach (var (pattern, value) in let.LHSs.Zip(let.RHSs).Where(pair => !erasure.IsDropped(pair.First))) {
+          if (HasReport(value)) {
+            return true;
+          }
+
+          if (pattern.Var is { } bound) {
+            Bind(bound, value);
+          }
+        }
+
+        return HasReport(let.Body);
+      default:
+        return erasure.Children(expr).Any(HasReport);
+    }
+  }
+
+  // Each condition is reached only when the ones before it hold, and the term when all of them do.
+  private bool HasReport(IReadOnlyList<Expression> conditions, Expression term) =>
+    conditions.Count == 0
+      ? HasReport(term)
+      : HasReport(conditions[0])
+        || With(From(conditions[0]).WhenTrue, () => HasReport([.. conditions.Skip(1)], term));
 
   private List<T> Branches<T>(Expression choice, System.Func<Expression, T> compute) {
     if (choice is ITEExpr conditional) {

@@ -14,11 +14,8 @@ BigInt acc(ValueSeq<BigInt> values) => sum(values);
 
 BigInt sum(ValueSeq<BigInt> values) {
   BigInt acc_ = BigInt.zero;
-  while (true) {
-    if (values.isEmpty) {
-      return acc_;
-    }
-    acc_ += values[0];
-    values = values.sublist(1);
+  for (final item in values) {
+    acc_ += item;
   }
+  return acc_;
 }

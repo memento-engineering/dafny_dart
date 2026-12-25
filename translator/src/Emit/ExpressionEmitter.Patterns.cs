@@ -7,6 +7,15 @@ public sealed partial class ExpressionEmitter {
   /// <summary>The Dart pattern for a Dafny pattern on a value of the given type.</summary>
   public string Pattern(ExtendedPattern pattern, Type type) => Pattern(pattern, type, type);
 
+  /// <summary>The Dart names of the variables that the Dart pattern binds.</summary>
+  public IEnumerable<string> Bound(ExtendedPattern pattern) => pattern switch {
+    DisjunctivePattern either => either.Alternatives.SelectMany(Bound),
+    IdPattern { Ctor: { } ctor, Arguments: { } arguments } =>
+      ctor.Formals.Zip(arguments).Where(pair => !pair.First.IsGhost).SelectMany(pair => Bound(pair.Second)),
+    IdPattern { Arguments: null, ResolvedLit: null, Ctor: null } binder when IsBinding(binder) => [names.Local(binder.BoundVar!)],
+    _ => [],
+  };
+
   // The place is the type that decides whether an enum value is written short. It differs from the type
   // of the value for a field that is declared with a type parameter.
   private string Pattern(ExtendedPattern pattern, Type type, Type place) {

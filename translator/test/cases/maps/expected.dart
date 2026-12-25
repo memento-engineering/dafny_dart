@@ -62,13 +62,8 @@ ValueMap<String, bool> mark(
   ValueSeq<String> names,
   ValueMap<String, bool> seen,
 ) {
-  while (true) {
-    if (names.isEmpty) {
-      return seen;
-    }
-    (names, seen) = (
-      names.sublist(1),
-      seen.withEntry(names[0], seen.containsKey(names[0])),
-    );
+  for (final item in names) {
+    seen = seen.withEntry(item, seen.containsKey(item));
   }
+  return seen;
 }

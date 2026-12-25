@@ -30,15 +30,12 @@ String head(ValueSeq<String> names) {
 bool same((String, bool) a, (String, bool) b) => a == b;
 
 String lookup(ValueSeq<(String, String)> pairs, String key) {
-  while (true) {
-    if (pairs.isEmpty) {
-      return '';
+  for (final item in pairs) {
+    if (item.$1 == key) {
+      return item.$2;
     }
-    if (pairs[0].$1 == key) {
-      return pairs[0].$2;
-    }
-    pairs = pairs.sublist(1);
   }
+  return '';
 }
 
 String classify((bool, bool) pair) => switch (pair) {

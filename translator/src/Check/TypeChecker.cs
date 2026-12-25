@@ -40,14 +40,16 @@ public sealed class TypeChecker {
   /// </summary>
   public bool CheckTypeArguments(FunctionCallExpr call) {
     var supported = true;
-    foreach (var (parameter, argument) in call.Function.TypeArgs.Zip(call.TypeApplication_JustFunction)) {
-      if (!Check(argument, call.Origin)) {
-        supported = false;
-      } else if (IsCharForElement(parameter, argument)) {
-        var (construct, reason) = CharForElement(call.Function.Name);
-        Report(call.Origin, construct, reason);
-        supported = false;
-      }
+    foreach (var argument in Members.TypeArguments(call)) {
+      supported &= Check(argument, call.Origin);
+    }
+
+    // The Dart of an instance call does not name the arguments for the datatype, but they count too.
+    if (Members.TypeParametersInScope(call.Function).Zip(Members.TypeArgumentsInScope(call))
+        .Any(pair => IsCharForElement(call.Function, pair.First, pair.Second))) {
+      var (construct, reason) = CharForElement(call.Function.Name);
+      Report(call.Origin, construct, reason);
+      supported = false;
     }
 
     return supported;
@@ -60,8 +62,8 @@ public sealed class TypeChecker {
   }
 
   // Generic code writes seq<T> as a ValueSeq<T>, and seq<char> is a ValueString everywhere else.
-  private bool IsCharForElement(TypeParameter parameter, Type argument) =>
-    program.CodePoints && TypeFacts.IsChar(argument) && elements.Contains(parameter);
+  private bool IsCharForElement(Declaration holder, TypeParameter parameter, Type argument) =>
+    program.CodePoints && TypeFacts.IsChar(argument) && elements.Contains(holder, parameter);
 
   private static (string Construct, string Reason) CharForElement(string name) => ($"type argument 'char' of '{name}'",
     $"'{name}' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write '{name}' for string");
@@ -114,7 +116,7 @@ public sealed class TypeChecker {
       case ClassLikeDecl reference:
         return Reference(type, reference);
       case not null when program.Contains(declaration):
-        if (declaration.TypeArgs.Zip(type.TypeArgs).Any(pair => IsCharForElement(pair.First, pair.Second))) {
+        if (declaration.TypeArgs.Zip(type.TypeArgs).Any(pair => IsCharForElement(declaration, pair.First, pair.Second))) {
           var (construct, reason) = CharForElement(declaration.Name);
           return (type, construct, reason);
         }

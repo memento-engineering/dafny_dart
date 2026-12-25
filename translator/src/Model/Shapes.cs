@@ -1,3 +1,5 @@
+using ResolvedOp = Microsoft.Dafny.BinaryExpr.ResolvedOpcode;
+
 namespace DafnyDart.Model;
 
 /// <summary>
@@ -48,4 +50,49 @@ public sealed record CollectionRange(BoundVar Variable, Expression Source, IRead
 
   private static bool Mentions(Expression expr, IVariable variable) =>
     expr.DescendantsAndSelf.Any(e => e is IdentifierExpr id && id.Var == variable);
+}
+
+/// <summary>A test whether a collection is empty: a comparison of its length with 0 or 1, or the negation of one.</summary>
+/// <param name="Collection">The sequence, set or map whose length is compared.</param>
+/// <param name="IsEmpty">Whether the test holds for the empty collection, and not for all the others.</param>
+public sealed record EmptinessTest(Expression Collection, bool IsEmpty) {
+  /// <summary>Reads an emptiness test, or returns null for any other expression.</summary>
+  public static EmptinessTest? Of(Expression expr, Erasure erasure) {
+    expr = erasure.Strip(expr);
+    if (expr is UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.BoolNot } not) {
+      return Of(not.E, erasure) is { } negated ? negated with { IsEmpty = !negated.IsEmpty } : null;
+    }
+
+    if (expr is not BinaryExpr e) {
+      return null;
+    }
+
+    var (left, op, right) = (erasure.Strip(e.E0), e.ResolvedOp, erasure.Strip(e.E1));
+    if (IsCardinality(right)) {
+      (left, right) = (right, left);
+      op = op switch {
+        ResolvedOp.Lt => ResolvedOp.Gt,
+        ResolvedOp.Le => ResolvedOp.Ge,
+        ResolvedOp.Gt => ResolvedOp.Lt,
+        ResolvedOp.Ge => ResolvedOp.Le,
+        _ => op,
+      };
+    }
+
+    if (left is not UnaryOpExpr length || !IsCardinality(left) || Literals.Integer(right) is not { } bound) {
+      return null;
+    }
+
+    bool? isEmpty = op switch {
+      ResolvedOp.EqCommon or ResolvedOp.Le when bound.IsZero => true,
+      ResolvedOp.NeqCommon or ResolvedOp.Gt when bound.IsZero => false,
+      ResolvedOp.Lt when bound.IsOne => true,
+      ResolvedOp.Ge when bound.IsOne => false,
+      _ => null,
+    };
+    return isEmpty is { } answer ? new EmptinessTest(length.E, answer) : null;
+  }
+
+  /// <summary>Whether a stripped expression is the length of a collection.</summary>
+  public static bool IsCardinality(Expression expr) => expr is UnaryOpExpr { Op: UnaryOpExpr.Opcode.Cardinality };
 }

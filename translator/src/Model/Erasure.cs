@@ -15,8 +15,8 @@ public sealed class Erasure {
 
   /// <summary>Reads the body of a function, and whether the function becomes a loop.</summary>
   public Erasure(Function function) : this(function.Body!) {
-    var calls = Calls(function.Body!, function).ToList();
-    Loop = Loop.Of(function, calls);
+    var calls = Calls(function).ToList();
+    Loop = Loop.Of(function, calls, Strip);
     IsRecursive = Loop == null && calls.Count > 0;
   }
 
@@ -74,13 +74,21 @@ public sealed class Erasure {
   private bool IsStep(Expression expr) => Loop != null && (Loop.IsCall(expr) || Loop.Split(expr) != null);
 
   // The calls of a function that are left in the Dart.
-  private IEnumerable<FunctionCallExpr> Calls(Expression expr, Function function) {
-    expr = Strip(expr);
-    var children = expr is LetExpr let
-      ? let.LHSs.Zip(let.RHSs).Where(pair => !IsDropped(pair.First)).Select(pair => pair.Second).Append(let.Body)
-      : CompiledChildren(expr);
-    var below = children.SelectMany(child => Calls(child, function));
-    return expr is FunctionCallExpr call && call.Function == function ? below.Prepend(call) : below;
+  private IEnumerable<FunctionCallExpr> Calls(Function function) =>
+    Compiled(function.Body!).OfType<FunctionCallExpr>().Where(call => call.Function == function);
+
+  /// <summary>
+  /// The compiled expressions directly below a stripped expression. Of a let these are the values of
+  /// the patterns that are not dropped, and the body. They are not stripped themselves.
+  /// </summary>
+  public IEnumerable<Expression> Children(Expression stripped) => stripped is LetExpr let
+    ? let.LHSs.Zip(let.RHSs).Where(pair => !IsDropped(pair.First)).Select(pair => pair.Second).Append(let.Body)
+    : CompiledChildren(stripped);
+
+  /// <summary>The expression and every compiled expression below it, each one stripped, from the top down.</summary>
+  public IEnumerable<Expression> Compiled(Expression expr) {
+    var stripped = Strip(expr);
+    return Children(stripped).SelectMany(Compiled).Prepend(stripped);
   }
 
   /// <summary>Removes parentheses and the sugar that resolution replaced by another expression.</summary>
@@ -118,6 +126,7 @@ public sealed class Erasure {
   /// </summary>
   private static IEnumerable<Expression> CompiledChildren(Expression expr) => expr switch {
     NegationExpression e => [e.E],
+    FunctionCallExpr e when Members.Receiver(e) is { } receiver => [receiver, .. CompiledArguments(e.Function.Ins, e.Args)],
     FunctionCallExpr e => CompiledArguments(e.Function.Ins, e.Args),
     DatatypeValue e => CompiledArguments(e.Ctor!.Formals, e.Arguments),
     ITEExpr e => [e.Test, e.Thn, e.Els],
