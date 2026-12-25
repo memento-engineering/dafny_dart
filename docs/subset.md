@@ -431,9 +431,9 @@ Cases: `erasure`, `modules`, `exports_extend`, `exports_provides`, `runtime_expo
 | `type S = T` | `S`, a typedef |
 | a type parameter `T` | `T` |
 
-Every other type is refused: without `--code-points` a `char` outside `seq<char>`, bitvectors, `ORDINAL`, `multiset`,
-`iset`, `imap`, arrays, classes, traits, function types, subset types other than `nat`, abstract
-types, codatatypes and a newtype over `real`.
+Every other type is refused: without `--code-points` a `char` outside `seq<char>`, bitvectors,
+`ORDINAL`, `multiset`, `iset`, `imap`, arrays, classes, traits, function types, subset types other
+than `nat`, abstract types, codatatypes and a newtype over `real`.
 
 **`char` as a type argument.** Without `--code-points`, `char` is refused as a type argument too. With
 the option it is one like any other, `Option<char>` being `Option<int>`, except for an element
@@ -1106,10 +1106,11 @@ code, and its own C# backend then takes the wrong case.
 **Refused patterns.** A literal of type `int` or `nat`: Dart has no constant `BigInt`, so the
 literal cannot be a pattern. Compare with `if`, or match on a bounded newtype.
 
-Cases: `match_patterns`, `strings_inspect`, `datatype_generic` and `datatype_recursive` (nested patterns), `tuples`,
-`let_if` and `match_statements` (statement form), `ghost_field_patterns`, `refuse_missing_case`,
-`refuse_int_literal_pattern`, `refuse_ghost_field_pattern`, `refuse_ghost_field_constructor`,
-`refuse_match_statement_record`, `refuse_match_statement_tuple`, `refuse_bare_constructor_pattern`.
+Cases: `match_patterns`, `strings_inspect`, `datatype_generic` and `datatype_recursive` (nested
+patterns), `tuples`, `let_if` and `match_statements` (statement form), `ghost_field_patterns`,
+`refuse_missing_case`, `refuse_int_literal_pattern`, `refuse_ghost_field_pattern`,
+`refuse_ghost_field_constructor`, `refuse_match_statement_record`, `refuse_match_statement_tuple`,
+`refuse_bare_constructor_pattern`.
 
 ### What Dart knows already
 
@@ -1585,13 +1586,14 @@ and it is what a reviewer would write.
 | `c as real` | `Rational.fromInt(c)` |
 | `r as char`, `r` of type `real` | `r.toBigInt().toInt()` |
 
-The rows with `char` need [`--code-points`](#with---code-points). A `char` converts as a bounded newtype
-does and has no wrapper, because its Dart type is `int` itself.
+The rows with `char` need [`--code-points`](#with---code-points). A `char` converts as a bounded
+newtype does and has no wrapper, because its Dart type is `int` itself.
 
-Dafny proves that every conversion to a newtype or to `char` is in range, so none of them checks. It also proves
-that a `real` converted to an integer is whole; `r.Floor` is the way to round. A length converted to
-`real` is an `int` like any other: `|s| as real` is `Rational.fromBigInt(BigInt.from(s.length))`.
-Every other conversion, and every type test with `is`, is refused.
+Dafny proves that every conversion to a newtype or to `char` is in range, so none of them checks. It
+also proves that a `real` converted to an integer is whole; `r.Floor` is the way to round. A length
+converted to `real` is an `int` like any other: `|s| as real` is
+`Rational.fromBigInt(BigInt.from(s.length))`. Every other conversion, and every type test with `is`,
+is refused.
 
 Cases: `integers_bounded`, `integers_big`, `lengths`, `negative_zero`, `newtype_ranges`, `reals`,
 `strings_inspect`.
@@ -1950,9 +1952,10 @@ ValueSet<String> liveTargets(ValueSeq<Edge> edges) => ValueSet<String>([
 Dafny turns `x <- c` into the range `x in c`, so `forall x | x in c :: P` is the same quantifier
 and is accepted too. Quantifiers nest.
 
-Refused: a quantifier without a collection, such as `forall i :: 0 <= i < |s| ==> P`; more than
-one bound variable; a `forall` or `exists` with a further range after `|`; a bound variable whose
-declared type is narrower than the element type; a string as the collection; map comprehensions; `seq(n, f)`.
+Refused: a quantifier without a collection, such as `forall i :: 0 <= i < |s| ==> P`; more than one
+bound variable; a `forall` or `exists` with a further range after `|`; a bound variable whose
+declared type is narrower than the element type; a string as the collection; map comprehensions;
+`seq(n, f)`.
 
 Why this form only: it is the one form whose Dart is obviously the same computation. The body of a
 quantifier is expression position, so it cannot hold a `let`.
