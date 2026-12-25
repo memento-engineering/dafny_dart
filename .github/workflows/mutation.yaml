@@ -4,28 +4,26 @@
 # the tests catch. Some survivors change nothing a caller can observe, which is why the threshold
 # is not 100.
 #
-# The run takes several minutes, so it has a workflow of its own and runs only when the library,
-# its tests or this check change.
+# The run takes several minutes, so it has a workflow of its own. It also holds the repository to
+# the decision "A failing mutation test blocks a merge" (docs/decisions/).
+# The job reports on every pull request, so that it can be a required check.
+# Only butcher waits for a change of the library, its tests or this check, which is this file,
+# tool/bootstrap.sh and tool/needs_mutation_test.sh. That last script decides.
 name: mutation
 
 on:
   push:
     branches: [main]
-    paths:
-      - packages/dafny_values/**
-      - tool/bootstrap.sh
-      - .github/workflows/mutation.yaml
   pull_request:
-    paths:
-      - packages/dafny_values/**
-      - tool/bootstrap.sh
-      - .github/workflows/mutation.yaml
 
 permissions:
   contents: read
 
+# A newer push to a pull request cancels the older run. Every push to main has a group of its own, so
+# that no run there is cancelled or replaced: each run compares only its own commit with the one
+# before, and no later run would score the change whose run was lost.
 concurrency:
-  group: mutation-${{ github.ref }}
+  group: mutation-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
@@ -40,9 +38,22 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The deciding step needs the first parent.
+          fetch-depth: 2
+
+      # A step and not a job of its own: GitHub counts a skipped job as passed, so a deciding job that
+      # fails would let a change through.
+      - name: Decide whether the change can move the score
+        id: decide
+        # On a pull request HEAD is the merge commit, whose first parent is the base. On main each
+        # push is one squashed commit. Assigned first: a failure inside echo would be lost.
+        run: |
+          needed="$(tool/needs_mutation_test.sh 'HEAD^1' HEAD)"
+          echo "needed=$needed" >>"$GITHUB_OUTPUT"
 
       # The same cache as the ci workflow: tool/bootstrap.sh pins the Dart version.
       - name: Cache Dafny, the .NET SDK and the Dart SDK
+        if: steps.decide.outputs.needed == 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -52,12 +63,15 @@ jobs:
           key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tool/bootstrap.sh') }}
 
       - name: Bootstrap the toolchain
+        if: steps.decide.outputs.needed == 'true'
         run: tool/bootstrap.sh
 
       - name: Put the bootstrapped Dart on PATH
+        if: steps.decide.outputs.needed == 'true'
         run: echo "$PWD/.tools/dart-sdk/bin" >>"$GITHUB_PATH"
 
       - name: Mutation-test the runtime library
+        if: steps.decide.outputs.needed == 'true'
         working-directory: packages/dafny_values
         run: |
           dart pub get
