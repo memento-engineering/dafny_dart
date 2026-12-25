@@ -10,7 +10,7 @@ that the Dart backend for Dafny generates therefore works with three immutable c
 |---|---|---|
 | `ValueSeq<T>` | `seq<T>` | A sequence. Slicing with `sublist` takes constant time. |
 | `ValueSet<T>` | `set<T>` | A finite set, with `union`, `intersection`, `difference` and `isSubsetOf`. |
-| `ValueMap<K, V>` | `map<K, V>` | A finite map. `m[key]` never returns null; `withEntry` returns an updated copy. |
+| `ValueMap<K, V>` | `map<K, V>` | A finite map. `m[key]` never returns null; `withEntry` returns an updated map. |
 
 Sets and maps iterate in insertion order, so a program gives the same order on every run and
 every platform.
@@ -44,30 +44,38 @@ Dart 3.13 or later (Flutter 3.47 or later), as generated packages do.
 
 ## Cost
 
-No value ever changes. Sequences share storage; sets and maps each have their own.
+No value ever changes. Sequences share storage, and sets and maps share it too.
 
 | Step of a loop | Cost |
 |---|---|
 | `acc = acc + ValueSeq([x])`, `acc = ValueSeq([x]) + acc` | constant, amortised |
 | `rest = rest.sublist(1)` | constant |
-| `acc = acc.union(ValueSet([x]))` | linear in `acc`: it copies |
-| `acc = acc.withEntry(key, value)` | linear in `acc`: it copies |
+| `acc = acc.union(ValueSet([x]))` | a short path through a trie: it does not copy the rest |
+| `acc = acc.withEntry(key, value)`, a new key | a short path through a trie: it does not copy the rest |
+| `acc = acc.withEntry(key, value)`, a key that is present | linear in `acc`, because the values are copied |
 
-So a loop that builds a sequence one element at a time is linear, and one that builds a set or a
-map that way is quadratic. Build a large set or map from a Dart collection in one step where you
-can: `ValueSet<T>(elements)`, `ValueMap<K, V>(entries)`.
+So a loop that builds a sequence, a set or a map one element at a time is not quadratic. Each step
+still allocates. Building a large set or map from a Dart collection in one step costs less:
+`ValueSet<T>(elements)`, `ValueMap<K, V>(entries)`.
 
-A sequence copies, in time linear in its length, in these cases:
+These still take time linear in the length:
 
 - **Building twice from the same sequence.** The first result shares, every further one copies.
   The same holds for `s.sublist(0, n) + t` when the slice leaves out elements at the end of `s`.
+- **Building twice from the same set or map.** Every result after the first copies the order of the
+  elements once. The trie is still shared.
+- **A union with a large right operand.** `union` costs one path for each element of its right
+  operand, so `ValueSet([x]).union(acc)` is linear in `acc`.
+- **`intersection`, `difference` and the first use of `keys`.**
 - **Every conversion** from and to a Dart collection.
 
-`==` and the first use of `hashCode` read the whole collection.
+`==` and the first use of `hashCode` read the whole collection. Elements whose `hashCode` is the
+same for all are searched one by one.
 
-Sharing has a price in memory: a sequence keeps the storage alive that it shares, with the elements
-that a slice left out or that later sequences added. If you keep a short sequence from a large
-computation for long, `ValueSeq<T>(short.toList())` gives it storage of its own.
+Sharing has a price in memory: a sequence, a set or a map keeps the storage alive that it shares,
+with the elements that a slice left out or that later collections added. If you keep a short sequence
+from a large computation for long, `ValueSeq<T>(short.toList())` gives it storage of its own;
+`ValueSet<T>(small.toSet())` and `ValueMap<K, V>(small.toMap())` do the same.
 
 ## Using it from hand-written Dart
 
