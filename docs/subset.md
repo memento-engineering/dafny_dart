@@ -99,6 +99,8 @@ The file starts with this header.
   - a default value that nothing uses: a parameter of a private function or constructor that no Dart
     call gives a value, also when the type of the constructor is used. The constructors of a datatype
     that is only provided are private;
+  - the constructor `fromNullable` of a [marked datatype](#an-option-and-a-nullable-value) that is
+    private, because no Dart caller can reach it;
   - angle brackets in a doc comment inside a `~~~` block or a link target `](<...>)`, which are kept
     as written; use a block with backticks.
 
@@ -246,6 +248,22 @@ method is no clash: the member is then written with `this.` in front. A variable
 parameter of the datatype is refused like one with the name of a type parameter of its function. No
 clash is settled by a rename, so that a Dart name can always be told from its Dafny name alone.
 
+**The members of a marked datatype.** A datatype marked `{:dart_nullable}` has two members with fixed names,
+`fromNullable` and `orNull`; see [An option and a nullable value](#an-option-and-a-nullable-value). The
+translator never renames them, so whatever would meet one of them is refused:
+
+- a field of the datatype;
+- a function declared in the datatype;
+- a type parameter of the datatype, because Dart does not let a class have a type parameter and a member
+  or constructor of one name;
+- a top-level declaration of the library, which is a function, a type or the class of a constructor: the
+  member would hide it inside the class.
+
+The final Dart names are compared. A function `OrNull` clashes when it is public, and does not when it is
+private and becomes `_orNull`. The rule holds whether or not the datatype has functions, so that adding one
+never makes an accepted name a refused one. On a datatype without the attribute, and in a library without a
+marked datatype, both names are free.
+
 **Shadowing.** A let variable, pattern variable or quantifier variable with the name of another
 variable in scope is refused. Dart does not allow two variables of one name in one block, and the
 translator does not invent names.
@@ -262,7 +280,10 @@ like a function), `loops_accumulator_name`, `quantifier_type_names`, `refuse_nam
 `refuse_type_named_runtime_type`, `refuse_type_named_to_string`,
 `refuse_type_named_no_such_method`, `refuse_accumulator_name`,
 `exports_provides` (hidden fields), `refuse_hidden_class_collision`, `refuse_hidden_field_name`,
-`datatype_methods`, `refuse_method_name_clash` and the cases whose names start with it.
+`datatype_methods`, `refuse_method_name_clash` and the cases whose names start with it,
+`datatype_nullable` (names that stay free), and the cases whose names start with
+`refuse_dart_nullable_field`, `refuse_dart_nullable_method`, `refuse_dart_nullable_type`,
+`refuse_dart_nullable_function` and `refuse_dart_nullable_constructor`.
 
 ## Public and private
 
@@ -603,11 +624,13 @@ keeps `match` honest after translation.
 4. `hashCode`. It is `Object.hash(C, f1, f2, ...)`, and `(C).hashCode` when there are no fields.
 5. `toString`. It is the Dart class name, then the fields in parentheses, in order and separated by
    `, `, whether or not the constructor names them. A class without fields prints as `C()`.
-6. The methods, last and in source order, on a final class that stands for the whole datatype and on a
+6. For a sealed parent of a [marked datatype](#an-option-and-a-nullable-value) only: `fromNullable` and
+   `orNull`, after the shared getters.
+7. The methods, last and in source order, on a final class that stands for the whole datatype and on a
    sealed parent; see [Functions declared in a datatype](#functions-declared-in-a-datatype).
 
-The members have one blank line between them. A sealed parent without a shared field and without a method
-has no body: its declaration ends after the header, as `sealed class const Status();` above.
+The members have one blank line between them. A sealed parent without a shared field, without the two
+members of a marked datatype and without a method has no body: its declaration ends after the header, as `sealed class const Status();` above.
 
 `C` in `Object.hash` and in `toString` is the Dart class name without type arguments.
 
@@ -821,11 +844,70 @@ switch at every call, but whether a type offers that is a choice about its API. 
 where the function stands, as it states which parameters have names. The translator never turns a function
 of the module into a method.
 
+### An option and a nullable value
+
+An option written in Dafny is a sealed class in Dart, and hand-written Dart holds nullable values. An
+author who wants the conversions between the two marks the datatype with `{:dart_nullable}`, in front of its
+name. The class then has two more members: a factory constructor `fromNullable` from a nullable value, and a
+getter `orNull` to one.
+
+```dafny
+datatype {:dart_nullable} Option<T> = None | Some(value: T)
+
+datatype {:dart_nullable} Legacy = Known(nameonly id: string) | Unknown(ghost reason: string)
+```
+
+```dart
+sealed class const Option<T>() {
+  /// Returns [None] for null, and a [Some] of any other value.
+  factory Option.fromNullable(T? value) =>
+      value == null ? None<T>() : Some<T>(value);
+
+  /// The value of a [Some], or null for [None].
+  T? get orNull => switch (this) {
+    None() => null,
+    Some(:final value) => value,
+  };
+}
+
+sealed class const Legacy() {
+  /// Returns [Unknown] for null, and a [Known] of any other value.
+  factory Legacy.fromNullable(String? value) =>
+      value == null ? const Unknown() : Known(id: value);
+
+  /// The value of a [Known], or null for [Unknown].
+  String? get orNull => switch (this) {
+    Known(:final id) => id,
+    Unknown() => null,
+  };
+}
+```
+
+(The classes of the constructors are as without the attribute.)
+
+- **The shape.** The datatype has exactly two constructors, one without a compiled field and one with
+  exactly one. Their names and their order are free, and a ghost field does not count. Any other shape is
+  refused, and so is an argument of the attribute.
+- **The type stays a sealed class.** Signatures still say `Option<T>` and never `T?`. An option of an
+  option would lose a value as a nullable type: `Some(None)` and `None` would both be null.
+- **Generated code never calls the two members.** They are for Dart callers. On a private datatype no
+  caller can reach them.
+- **A datatype that is [only provided](#public-and-private) is refused.** Its export set hides how a value
+  is built, and `fromNullable` would hand that to every caller. Reveal the datatype or leave the attribute
+  out.
+- **The names are fixed.** What cannot have them is under [Names](#names).
+
+Why a mark by the author: a datatype of this shape can mean something other than a value that may be
+missing, and the translator does not guess what a datatype is for. Why the translator writes the members:
+Dafny has no null for these types, so no function written in Dafny can convert to one. The two are the
+only members that the Dafny does not declare.
+
 Cases: `datatype_enum`, `datatype_record`, `datatype_sealed`, `datatype_generic`,
-`datatype_recursive`, `datatype_methods`, `ghost_members`, `exports_provides`, `probe`,
+`datatype_recursive`, `datatype_methods`, `datatype_nullable`, `ghost_members`, `exports_provides`, `probe`,
 `named_parameters`, `default_parameters`, `refuse_partial_field`, `refuse_nat_receiver`,
 `refuse_method_name_clash`, `refuse_datatype_constant`, `refuse_datatype_method`,
-`refuse_datatype_function_by_method`.
+`refuse_datatype_function_by_method`, `refuse_dart_nullable_shape`, `refuse_dart_nullable_argument`,
+`refuse_dart_nullable_provided`.
 
 ## Bounded newtypes
 
@@ -2238,12 +2320,16 @@ has a known hole, wherever it is, in ghost code too.
   warns. A warning stops the translation, and the translator refuses a run with `--allow-warnings`,
   which would let it pass.
 - **No ghost declaration without a body.** Its specification would be assumed.
-- **Only attributes that steer the verifier.** They say how it splits its work, how long it may take
+- **Attributes that steer the verifier.** They say how it splits its work, how long it may take
   and what it instantiates, and they leave no trace in the Dart: `autoRevealDependencies`,
   `contradiction`, `disableNonlinearArithmetic`, `error`, `focus`, `fuel`, `induction`,
   `inductionTrigger`, `isolate_assertions`, `opaque`, `priority`, `resource_limit`, `rlimit`,
   `split_here`, `subsumption`, `tailrecursion`, `timeLimit`, `timeLimitMultiplier`, `transparent`,
   `trigger`, `vcs_max_cost`, `vcs_max_keep_going_splits` and `vcs_max_splits`.
+- **`{:dart_nullable}`, on a datatype only.** It is the one accepted attribute that changes the Dart, and
+  so it is not on that list: it adds the two members of
+  [An option and a nullable value](#an-option-and-a-nullable-value). It opens no hole, because it adds no
+  assumption, skips no obligation and changes no code that is translated from Dafny.
 
 Every other attribute is refused, on any declaration, parameter, statement or expression. Some turn
 proof obligations into assumptions: `{:verify false}`, `{:only}`, `{:axiom}` and
@@ -2256,7 +2342,7 @@ the translator, and the header of the Dart then says that it is not verified. `t
 takes a `.dfy` file and no project file, which could bring that option along. And a proof is only as good as its specification, which a person has to read.
 
 Cases: `opaque_functions`, `docs_members`, `includes`, `refuse_extern`, `refuse_selective_checking`,
-`refuse_unknown_attribute`, `refuse_axiom`, `refuse_assume`, `refuse_ghost_without_body`, and the
+`refuse_unknown_attribute`, `datatype_nullable`, `refuse_dart_nullable_place`, `refuse_axiom`, `refuse_assume`, `refuse_ghost_without_body`, and the
 checks on includes, warnings and `--no-verify` in `tool/test.sh`.
 
 ## Doc comments
@@ -2340,12 +2426,14 @@ Cf, the marks that change the direction of text among them) and the line ends U+
 written as in a [string literal](#strings): `\u{202E}`. The joiner inside some emoji is one of them.
 Any other character, `é` included, stays as written.
 
-The translator writes no other comments, apart from the header and two fixed texts: the doc
-comment on the constructor of an extension type, and the paragraph
+The translator writes no other comments, apart from the header and four fixed texts: the doc
+comment on the constructor of an extension type, the paragraph
 `Recursive: a large input can overflow the stack.` at the end of the doc comment of a function
-that calls itself; see [What stays recursive](#what-stays-recursive).
+that calls itself (see [What stays recursive](#what-stays-recursive)), and the doc comments on
+`fromNullable` and `orNull` of a [marked datatype](#an-option-and-a-nullable-value), with the names of its
+constructors filled in.
 
-Cases: `docs`, `docs_members`, `docs_markup`, `datatype_methods`, `probe`, `erasure`, `named_parameters`, `recursion_kept`.
+Cases: `docs`, `docs_members`, `docs_markup`, `datatype_methods`, `datatype_nullable`, `probe`, `erasure`, `named_parameters`, `recursion_kept`.
 
 ## Layout and parentheses
 
@@ -2447,9 +2535,9 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 | `default value of parameter 'p' of function 'N'` | it is not a Dart constant, which with `--code-points` a string is not either; see [Parameters](#parameters) |
 | `lemma 'N'` | it has no body |
 | `module 'N'` | it is abstract, refines another module, or is nested in another module |
-| `attribute {:a} on 'N'`, `attribute @A on 'N'` | it is not one of the attributes that only steer the verifier; `N` is the innermost declaration around it |
+| `attribute {:a} on 'N'`, `attribute @A on 'N'` | it is neither one of the attributes that only steer the verifier nor `{:dart_nullable}` on a datatype of the right shape, without an argument, that the default export set does not only provide; `N` is the innermost declaration around it |
 | `assume statement on 'N'` | it leaves something unproved |
-| `name 'X'` | two declarations or two variables would share the Dart name `X`, a variable has the name that the accumulator of its function's loop needs, a variable has the name of a type parameter, a method would have the name of something else in its class or in the library, a member of a class with methods would hide a declaration from them (see [Names](#names)), a type is named `get` or `main`, or the name contains `?` or starts with a digit |
+| `name 'X'` | two declarations or two variables would share the Dart name `X`, a variable has the name that the accumulator of its function's loop needs, a variable has the name of a type parameter, a method would have the name of something else in its class or in the library, a member of a class with methods would hide a declaration from them, a declaration would meet `fromNullable` or `orNull` of a datatype marked `{:dart_nullable}` (see [Names](#names)), a type is named `get` or `main`, or the name contains `?` or starts with a digit |
 | `field of constructor 'C'` | the field has no name, the constructor has more than 19 fields, or the field breaks a rule for parameters: no default value after a positional field that has one, a positional default value next to a `nameonly` field, or a default value that is not a Dart constant, which with `--code-points` a string is not either |
 | `ghost constructor 'C'` | erasing it would change the datatype's shape |
 | `requires clause on public function 'N'` | a function that Dart can call must be total |
@@ -2551,6 +2639,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `datatype_sealed` | several constructors as a sealed class, with and without a body; nullary subclasses; a field every constructor has; discriminators and their negation |
 | `datatype_generic` | generic datatypes and functions; explicit type arguments; `const` on closed nullary constructors; nested patterns |
 | `datatype_methods` | functions declared in a datatype as methods of an enum, a final class and a sealed class; `match this`; `this.` in front of a member with the name of a parameter, a let variable, a pattern variable, a closure's variable or the accumulator; static functions, also of a generic datatype; loops on `this`, a for-in loop next to a field and a type parameter named `item` among them, and recursion on another value or at other type arguments; private methods, also with a precondition, a `nat` parameter or a `nat` in the datatype; public methods on datatypes that are only provided; the export of a type that a public method uses, and none of one that a private method uses; a field with the name of a function, in a datatype without functions |
+| `datatype_nullable` | `{:dart_nullable}` on a generic option with a method, and on a datatype without type parameters whose field is named and whose other constructor has a ghost field; an option of an option; `orNull` and `fromNullable` as names on a datatype without the attribute, and as private functions |
 | `datatype_recursive` | recursive datatypes and functions; nested patterns; a pattern variable that would hide a function; a loop with an accumulator in a `switch` statement; recursion that stays, with its note; the export of `ValueSeq` |
 | `match_patterns` | literal, wildcard, binder, alternative, tuple and nested patterns; unused binders left out |
 | `booleans` | `&&`, `\|\|`, `!`, `==>`, `<==`, `<==>`; short-circuit order; negation of a length test |
@@ -2653,6 +2742,22 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_method_name_clash_hidden_by_member` | a function of the module that a member of the class, `hashCode`, would hide from the methods |
 | `refuse_method_name_clash_type_parameter` | a type parameter of a datatype with the name of a method |
 | `refuse_method_name_clash_type_parameters` | a type parameter of a method and one of its datatype with one Dart name |
+| `refuse_dart_nullable_place` | `{:dart_nullable}` on a function, on a constructor and on a newtype |
+| `refuse_dart_nullable_argument` | `{:dart_nullable}` with an argument |
+| `refuse_dart_nullable_shape` | `{:dart_nullable}` on datatypes of five other shapes, one with only a ghost field among them |
+| `refuse_dart_nullable_provided` | `{:dart_nullable}` on a datatype that is only provided |
+| `refuse_dart_nullable_field_or_null` | a field named `orNull` on a marked datatype, with the whole message, as in the cases below |
+| `refuse_dart_nullable_field_from_nullable` | the same for `fromNullable` |
+| `refuse_dart_nullable_method_or_null` | a function `OrNull` declared in a marked datatype |
+| `refuse_dart_nullable_method_from_nullable` | the same for `FromNullable` |
+| `refuse_dart_nullable_type_parameter_or_null` | a type parameter `orNull` of a marked datatype |
+| `refuse_dart_nullable_type_parameter_from_nullable` | the same for `fromNullable` |
+| `refuse_dart_nullable_function_or_null` | a function `OrNull` of the module beside a marked datatype that has no functions |
+| `refuse_dart_nullable_function_from_nullable` | the same for `FromNullable` |
+| `refuse_dart_nullable_type_or_null` | a datatype `orNull` beside a marked datatype |
+| `refuse_dart_nullable_type_from_nullable` | the same for `fromNullable` |
+| `refuse_dart_nullable_constructor_or_null` | a constructor class `orNull` beside a marked datatype |
+| `refuse_dart_nullable_constructor_from_nullable` | the same for `fromNullable` |
 | `refuse_extern` | `{:extern}` |
 | `refuse_let_such_that` | `:\|` |
 | `refuse_let_in_expression` | a let as an operand |
@@ -2771,6 +2876,9 @@ this package serves a subset and is not Dafny's.
   about the values that a function of the library returns does not hold for a value a caller puts
   together. A datatype that is only provided cannot be built, read or matched by a caller: its values
   come from the functions of the library, and so do the answers about them.
+- **A nullable type argument loses a present null.** On a datatype marked `{:dart_nullable}`, a caller who
+  gives the type parameter a nullable type, as in `Option<String?>`, loses the difference between
+  `Some(null)` and `None`: `orNull` is null for both, and `fromNullable(null)` is `None`.
 - **A map lookup does not return null.** `m[k]` throws for a missing key; `m.lookup(k)` returns
   null.
 - **Some recursion uses the Dart stack.** A function that became a loop takes an input of any
