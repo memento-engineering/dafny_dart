@@ -22,8 +22,8 @@ not: `(-7).euclideanDiv(2)` is `-4`. There is one extension method for `int` and
 ## Exact fractions
 
 `Rational` is an exact fraction of two `BigInt`s. That is what Dafny's `real` is and what a
-`double` is not: one third times three is exactly one. The translator still refuses `real`, so no
-generated signature shows the type yet.
+`double` is not: one third times three is exactly one. Generated code uses `Rational`
+wherever the Dafny says `real`. A `newtype` over `real` is still refused.
 
 ```dart
 final third = Rational(BigInt.one, BigInt.from(3));
