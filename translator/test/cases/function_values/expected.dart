@@ -12,6 +12,31 @@ export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq;
 
 typedef _Step = BigInt Function(BigInt);
 
+sealed class const _Option<T>();
+
+final class const _None<T>() extends _Option<T> {
+  @override
+  bool operator ==(Object other) => other is _None<Object?>;
+
+  @override
+  int get hashCode => (_None).hashCode;
+
+  @override
+  String toString() => '_None()';
+}
+
+final class const _Some<T>(final T value) extends _Option<T> {
+  @override
+  bool operator ==(Object other) =>
+      other is _Some<Object?> && other.value == value;
+
+  @override
+  int get hashCode => Object.hash(_Some, value);
+
+  @override
+  String toString() => '_Some($value)';
+}
+
 final class const _Scale(final BigInt factor) {
   @override
   bool operator ==(Object other) => other is _Scale && other.factor == factor;
@@ -84,6 +109,45 @@ BigInt _depth(BigInt n) => n == BigInt.zero
     ? BigInt.zero
     : BigInt.one +
           _checked<BigInt, BigInt>((BigInt m) => _depth(m), n - BigInt.one);
+
+BigInt _sumTamed(ValueSeq<BigInt> s) {
+  BigInt acc = BigInt.zero;
+  for (final item in s) {
+    final BigInt first = item;
+    acc += _checked<BigInt, BigInt>((BigInt x) {
+      final BigInt square = x * x;
+      if (square > BigInt.from(9)) {
+        return BigInt.from(9);
+      }
+      return square;
+    }, first);
+  }
+  return acc;
+}
+
+/// Recursive: a large input can overflow the stack.
+BigInt _countHidden(ValueSeq<BigInt> s, BigInt index) {
+  if (s.isEmpty) {
+    return BigInt.zero;
+  }
+  final BigInt first = s[0];
+  return (_checked<BigInt, bool>(
+            (BigInt x) =>
+                ValueSeq<BigInt>([x - BigInt.one, x])
+                    .any((y) => _increment(y) == index),
+            first,
+          )
+          ? BigInt.one
+          : BigInt.zero) +
+      _countHidden(s.sublist(1), index + BigInt.one);
+}
+
+BigInt _nudge(BigInt x, [bool up = true]) =>
+    up ? x + BigInt.one : x - BigInt.one;
+
+BigInt _lower(BigInt Function(BigInt, bool) f, BigInt x) => f(x, false);
+
+BigInt _force(BigInt Function() f) => f();
 
 /// Adds one more than `n` to every element.
 ValueSeq<BigInt> shifted(ValueSeq<BigInt> s, BigInt n) {
@@ -178,3 +242,57 @@ BigInt liftedLater(ValueSeq<BigInt> s, BigInt total_) {
 
 /// One more than `n`.
 BigInt atOnce(BigInt n) => ((BigInt m) => m + BigInt.one)(n);
+
+/// The sum of the squares, each of them at most 9.
+BigInt tamed(ValueSeq<BigInt> s) => _sumTamed(s);
+
+/// How many elements are equal to their index, or one less.
+BigInt hidden(ValueSeq<BigInt> s) => _countHidden(s, BigInt.zero);
+
+/// The sum of the elements, each times `weight`.
+BigInt weighted(ValueSeq<BigInt> s, BigInt weight) => _fold<BigInt, BigInt>(
+  (BigInt sum, BigInt x) => sum + x * weight,
+  BigInt.zero,
+  s,
+);
+
+/// The next number of every element. The type of the parameter is inferred.
+ValueSeq<BigInt> stepped(ValueSeq<BigInt> s) {
+  final BigInt Function(BigInt) step = _increment;
+  return _map<BigInt, BigInt>((BigInt x) => step(x), s);
+}
+
+/// One less than `x`, through a function with a default value for its second parameter.
+BigInt nudged(BigInt x) => _lower(_nudge, x);
+
+/// Every element, and 0 for a negative one.
+ValueSeq<BigInt> clamped(ValueSeq<BigInt> s) {
+  BigInt clamp(BigInt x) {
+    final BigInt least = BigInt.zero;
+    if (x < least) {
+      return least;
+    }
+    return x;
+  }
+
+  return _map<BigInt, BigInt>(clamp, s);
+}
+
+/// `n`, from a lambda without parameters.
+BigInt constant(BigInt n) => _force(() => n);
+
+/// The square of every element. The library has a function with the name of the parameter.
+ValueSeq<BigInt> squared(ValueSeq<BigInt> s) =>
+    _map<BigInt, BigInt>((BigInt total_) => total_ * total_, s);
+
+/// The sum of two numbers.
+BigInt joined(BigInt a, BigInt b) =>
+    ((BigInt double, BigInt pragma) => double + pragma)(a, b);
+
+/// `n` when it is above zero, and 0 otherwise. The lambda can return either constructor.
+BigInt found(BigInt n) =>
+    switch (((BigInt m) =>
+        m > BigInt.zero ? _Some<BigInt>(m) : const _None<BigInt>())(n)) {
+      _None() => BigInt.zero,
+      _Some(:final value) => value,
+    };

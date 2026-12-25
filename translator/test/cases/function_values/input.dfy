@@ -1,8 +1,11 @@
 // Functions as values inside a library. None of them reaches Dart: every public function takes and returns data.
 module FunctionValues {
-  export provides Shifted, Doubled, Capped, Positive, Total, Wrapped, ScaledBy, Added, Moved, Probed, Share, PriceOr, Chained, Levels, Lifted, LiftedLater, AtOnce
+  export provides Shifted, Doubled, Capped, Positive, Total, Wrapped, ScaledBy, Added, Moved, Probed, Share, PriceOr, Chained, Levels, Lifted, LiftedLater, AtOnce,
+    Tamed, Hidden, Weighted, Stepped, Nudged, Clamped, Constant, Squared, Joined, Found
 
   type Step = int -> int
+
+  datatype Option<T> = None | Some(value: T)
 
   datatype Scale = ByFactor(factor: int) {
     function Of(x: int): int { x * factor }
@@ -59,6 +62,30 @@ module FunctionValues {
   {
     if n == 0 then 0 else 1 + Checked<nat, int>((m: nat) requires m < n => Depth(m), n - 1)
   }
+
+  // The lambda returns its own value from its block, and the loop adds it up.
+  function SumTamed(s: seq<int>): int
+    decreases s
+  {
+    if |s| == 0 then 0 else
+      var first := s[0];
+      Checked((x: int) => (var square := x * x; if square > 9 then 9 else square), first) + SumTamed(s[1..])
+  }
+
+  // The quantifier is part of the lambda, and reads a parameter that a loop would reassign.
+  function CountHidden(s: seq<int>, index: int): int
+    decreases s
+  {
+    if |s| == 0 then 0 else
+      var first := s[0];
+      (if Checked((x: int) => exists y <- [x - 1, x] :: Increment(y) == index, first) then 1 else 0) + CountHidden(s[1..], index + 1)
+  }
+
+  function Nudge(x: int, up: bool := true): int { if up then x + 1 else x - 1 }
+
+  function Lower(f: (int, bool) -> int, x: int): int { f(x, false) }
+
+  function Force(f: () -> int): int { f() }
 
   /** Adds one more than `n` to every element. */
   function Shifted(s: seq<int>, n: int): seq<int> {
@@ -131,4 +158,44 @@ module FunctionValues {
 
   /** One more than `n`. */
   function AtOnce(n: int): int { ((m: int) => m + 1)(n) }
+
+  /** The sum of the squares, each of them at most 9. */
+  function Tamed(s: seq<int>): int { SumTamed(s) }
+
+  /** How many elements are equal to their index, or one less. */
+  function Hidden(s: seq<int>): int { CountHidden(s, 0) }
+
+  /** The sum of the elements, each times `weight`. */
+  function Weighted(s: seq<int>, weight: int): int { Fold((sum: int, x: int) => sum + x * weight, 0, s) }
+
+  /** The next number of every element. The type of the parameter is inferred. */
+  function Stepped(s: seq<int>): seq<int> {
+    var step := Increment;
+    Map(x => step(x), s)
+  }
+
+  /** One less than `x`, through a function with a default value for its second parameter. */
+  function Nudged(x: int): int { Lower(Nudge, x) }
+
+  /** Every element, and 0 for a negative one. */
+  function Clamped(s: seq<int>): seq<int> {
+    var clamp := (x: int) => (var least := 0; if x < least then least else x);
+    Map(clamp, s)
+  }
+
+  /** `n`, from a lambda without parameters. */
+  function Constant(n: int): int { Force(() => n) }
+
+  /** The square of every element. The library has a function with the name of the parameter. */
+  function Squared(s: seq<int>): seq<int> { Map((total: int) => total * total, s) }
+
+  /** The sum of two numbers. */
+  function Joined(a: int, b: int): int { ((double: int, pragma: int) => double + pragma)(a, b) }
+
+  /** `n` when it is above zero, and 0 otherwise. The lambda can return either constructor. */
+  function Found(n: int): int {
+    match ((m: int) => if m > 0 then Some(m) else None)(n)
+    case None => 0
+    case Some(value) => value
+  }
 }
