@@ -95,12 +95,16 @@ Dafny. The limits below apply to the code that runs.
 - Named and optional parameters, on functions and constructors: `nameonly x: T` is a required
   named parameter in Dart, and `x: T := d` is optional. A default must be a Dart constant: a
   `bool` or string literal, a bounded newtype literal, or a constructor of constants; never a
-  plain `int`, a collection or a call. After a positional parameter with a default, every
+  plain `int`, a `real`, a collection or a call. After a positional parameter with a default, every
   positional one needs a default, and do not mix positional defaults with `nameonly`.
 - `seq`, `set`, `map` and tuples, with the operations in the table below.
 - `string` as an opaque value: literals, `==`, `!=`, `+`, and literals as match patterns.
 - Bounded integers: `newtype Cents = x: int | 0 <= x < 1_000_000`. The bounds are literals
   within ±9007199254740991. They become a Dart `int`.
+- `real`, an exact fraction: `Rational` in Dart, never a `double`. Literals, `+ - * /`, comparisons,
+  `r.Floor`, and `as` to and from `int` and bounded newtypes. A public function may take one. A
+  `real` literal is not a match pattern: compare with `if`. The fractions can grow with every
+  operation.
 - `forall x <- c :: P`, `exists x <- c :: P` and `set x <- c | P :: f(x)`, with one variable
   drawn from a sequence, set or map.
 - Doc comments, `/** ... */`, on every public datatype and function. They become `///` comments
@@ -113,7 +117,7 @@ Dafny. The limits below apply to the code that runs.
 | a `method`, a loop, a `function by method` | a recursive `function`; see "Recursion" |
 | a `class`, `trait`, array or anything mutable | a `datatype` and functions that return new values |
 | a lambda or a function-typed parameter | a named function, or a datatype saying which case is wanted |
-| `real` | whole units in a bounded integer |
+| a `newtype` over `real` | a plain `real`, or whole units in a bounded integer |
 | `\|s\|`, `s[i]`, slices or `<` on a `string` | parse in Dart and pass the parsed value in |
 | plain `int` where a size is known | a bounded `newtype`; plain `int` and `nat` are a slow Dart `BigInt` |
 | `forall i :: 0 <= i < \|s\| ==> P(s[i])` | `forall x <- s :: P(x)` |
@@ -140,8 +144,9 @@ a sequence or string.
 Every other recursion stays recursion, and a large input can overflow the stack. The generated
 doc comment then ends with `Recursive: a large input can overflow the stack.` This happens with
 a recursive call under `&&`, `||` or `==>`, passed as an argument or bound by a `var`; with two
-recursive calls in one expression; with an accumulator over a set or a bounded newtype; and with
-functions that call each other (these get no note).
+recursive calls in one expression; with an accumulator over a set, a `real` or a bounded newtype;
+and with functions that call each other (these get no note). A `real` result is not collected in a
+loop, but a plain tail call may carry a `real` parameter.
 
 ```dafny
 // Stays recursive: the call is under `&&`.

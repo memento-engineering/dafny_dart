@@ -35,21 +35,22 @@ exact within 53 bits.
 11. [Recursion and loops](#recursion-and-loops)
 12. [Booleans and equality](#booleans-and-equality)
 13. [Integers](#integers)
-14. [Strings](#strings)
-15. [Sequences, sets and maps](#sequences-sets-and-maps)
-16. [Quantifiers and set comprehensions](#quantifiers-and-set-comprehensions)
-17. [Tuples](#tuples)
-18. [Type arguments](#type-arguments)
-19. [Dot shorthands](#dot-shorthands)
-20. [Erasure](#erasure)
-21. [What must be proved](#what-must-be-proved)
-22. [Doc comments](#doc-comments)
-23. [Layout and parentheses](#layout-and-parentheses)
-24. [Refusals](#refusals)
-25. [Golden cases](#golden-cases)
-26. [The runtime package](#the-runtime-package)
-27. [What a Dart caller must know](#what-a-dart-caller-must-know)
-28. [Deferred](#deferred)
+14. [Reals](#reals)
+15. [Strings](#strings)
+16. [Sequences, sets and maps](#sequences-sets-and-maps)
+17. [Quantifiers and set comprehensions](#quantifiers-and-set-comprehensions)
+18. [Tuples](#tuples)
+19. [Type arguments](#type-arguments)
+20. [Dot shorthands](#dot-shorthands)
+21. [Erasure](#erasure)
+22. [What must be proved](#what-must-be-proved)
+23. [Doc comments](#doc-comments)
+24. [Layout and parentheses](#layout-and-parentheses)
+25. [Refusals](#refusals)
+26. [Golden cases](#golden-cases)
+27. [The runtime package](#the-runtime-package)
+28. [What a Dart caller must know](#what-a-dart-caller-must-know)
+29. [Deferred](#deferred)
 
 ## The generated file
 
@@ -100,12 +101,12 @@ After the header come, each followed by a blank line and each only when it appli
 1. The library doc comment and `library;`. It exists when one module is the only top-level
    declaration of the source file and that module has a doc comment.
 2. `import 'package:dafny_values/dafny_values.dart';`. It exists when the file uses the runtime
-   package: a sequence, a set, a map, a division, a product that goes through
+   package: a sequence, a set, a map, a real, a division, a product that goes through
    `withoutNegativeZero`, or a bounded newtype whose range holds zero. An unused import would be an
    analyzer warning.
-3. `export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq, ValueSet;`, with only
-   those of the three names that a public signature of the library uses, in this order. A caller
-   can then write the types of the library's API without depending on the runtime package. See
+3. `export 'package:dafny_values/dafny_values.dart' show Rational, ValueMap, ValueSeq, ValueSet;`,
+   with only those of the four names that a public signature of the library uses, in this order. A
+   caller can then write the types of the library's API without depending on the runtime package. See
    [What the library exports](#what-the-library-exports).
 4. The declarations. Modules come in the order in which Dafny compiles them, which puts a module
    after the modules it imports. Inside a module the declarations keep their source order, types
@@ -164,7 +165,7 @@ enum value `default_` and a parameter `final` becomes `final_`.
   import interface late library mixin operator part required set static typedef await yield when`.
   `get` is not among them: Dart takes it as an ordinary name for everything but a type.
 - The names the generated code itself uses: `Object String BigInt bool int RangeError override
-  ValueSeq ValueSet ValueMap EuclideanInt EuclideanBigInt NegativeZeroInt`.
+  ValueSeq ValueSet ValueMap Rational EuclideanInt EuclideanBigInt NegativeZeroInt`.
 - For the variable of a `forall` or `exists` only, the lowercase types of `dart:core` that are not
   in the lists above: `double num pragma`. It becomes the parameter of a closure, without a type in
   front of it, and `(num) => ...` reads as a parameter of type `num`. Every other variable has its
@@ -287,11 +288,11 @@ asks for it.
 
 ### What the library exports
 
-The generated library exports a collection type of the runtime package when a public signature
+The generated library exports a type of the runtime package when a public signature
 uses it: the type of a parameter or the result type of a public function, the type of a field of a
 public datatype, or the right side of a public type synonym. "Uses" looks through type arguments,
-tuple components and type synonyms. `seq` counts for `ValueSeq`, `set` for `ValueSet` and `map`
-for `ValueMap`.
+tuple components and type synonyms. `seq` counts for `ValueSeq`, `set` for `ValueSet`, `map`
+for `ValueMap` and `real` for `Rational`.
 
 ```dafny
 module Index {
@@ -316,7 +317,7 @@ export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq;
 of the runtime package are never exported. A library without such a public signature has no
 `export` line.
 
-Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `refuse_public_requires`,
+Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `reals`, `refuse_public_requires`,
 `refuse_nat_parameter`.
 
 ## Types
@@ -325,6 +326,7 @@ Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `refuse_public_
 |---|---|
 | `bool` | `bool` |
 | `int`, `nat` | `BigInt` |
+| `real` | `Rational`, an exact fraction |
 | a bounded `newtype N` | `N`, an extension type over `int` |
 | `string`, `seq<char>` | `String` |
 | `seq<T>` | `ValueSeq<T>` |
@@ -335,9 +337,9 @@ Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `refuse_public_
 | `type S = T` | `S`, a typedef |
 | a type parameter `T` | `T` |
 
-Every other type is refused: `real`, `char` outside `seq<char>`, bitvectors, `ORDINAL`,
-`multiset`, `iset`, `imap`, arrays, classes, traits, function types, subset types other than
-`nat`, abstract types and codatatypes.
+Every other type is refused: `char` outside `seq<char>`, bitvectors, `ORDINAL`, `multiset`,
+`iset`, `imap`, arrays, classes, traits, function types, subset types other than `nat`, abstract
+types, codatatypes and a newtype over `real`.
 
 `char` is refused even as a type argument, which also stops a generic function over `seq<T>` from
 being given a string: `seq<char>` is `String` in Dart and not a `ValueSeq`.
@@ -755,9 +757,9 @@ shapes that Dafny accepts and Dart does not:
   `const None<Kind>()`, `const Mode(true, .updates)`.
 
 Every other default value is refused: a literal of type `int` or `nat`, because a `BigInt` is no
-Dart constant; a sequence, a set or a map, because the runtime collections are none either; a
-tuple; another parameter; a function call; an operator; and a constructor call with a type
-parameter of the function among its type arguments.
+Dart constant; a literal of type `real`, because a `Rational` is none; a sequence, a set or a map,
+because the runtime collections are none either; a tuple; another parameter; a function call; an
+operator; and a constructor call with a type parameter of the function among its type arguments.
 
 **Calls.** A call lists the compiled arguments in the order of the parameters, also when the Dafny
 names them in another order: `Join(second := "y", first := "x")` is `join('x', 'y')`. An argument
@@ -778,7 +780,8 @@ is `join(x)`.
 
 Cases: every case with `expected.dart`; `strings` has no module; `modules` has two; `imports`,
 `includes`, `arguments`, `named_parameters`, `default_parameters`, `refuse_default_order`,
-`refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`.
+`refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`, `refuse_real_default`,
+`refuse_real_field_default`.
 
 ## if, let and the shape of a body
 
@@ -1193,6 +1196,8 @@ with the same Dart name is refused; rename the variable.
   recursion, Dafny proved the range only for the intermediate results of the recursion, and a
   Dart `int` is exact only within ±(2^53−1) on the web.
 - An accumulator whose result is a set, with union or difference. Deferred.
+- An accumulator whose result is a `real`. Deferred. A plain tail call that carries a `real` is a
+  loop.
 - A function with a recursive call at other type arguments than its own type parameters.
 - Functions that call each other. Dafny does not classify them.
 
@@ -1273,7 +1278,7 @@ front: `|s| > 0 ==> P` is `s.isEmpty || P`.
 
 `==` and `!=` are Dart's `==` and `!=` on every type. That is correct because every type the
 translator emits or uses has structural equality: `bool`, `int`, `BigInt`, `String`, enums,
-records, the generated classes and the three runtime collections.
+records, the generated classes, `Rational` and the three runtime collections.
 
 Between two different bounded newtypes the left side is written `a.toInt()`, because Dart's analyzer
 reports an equality of two unrelated extension types.
@@ -1403,11 +1408,68 @@ and it is what a reviewer would write.
 | `n as N`, `n` of type `int` | `N._(n.toInt())`, or `N._(` native form `)` when `n` is small |
 | `x as M`, `x` of another bounded newtype | `M._(x)`, or `x` inside arithmetic and comparisons |
 | between `int` and `nat` | nothing |
+| `n as real`, `n` of type `int` | `Rational.fromBigInt(n)` |
+| `x as real`, `x` of a bounded newtype | `Rational.fromInt(x)` |
+| `r as int`, `r` of type `real` | `r.toBigInt()` |
+| `r as N`, `r` of type `real` | `N._(r.toBigInt().toInt())` |
 
-Dafny proves that every conversion to a newtype is in range, so none of them checks. Every other
-conversion, and every type test with `is`, is refused.
+Dafny proves that every conversion to a newtype is in range, so none of them checks. It also proves
+that a `real` converted to an integer is whole; `r.Floor` is the way to round. A length converted to
+`real` is an `int` like any other: `|s| as real` is `Rational.fromBigInt(BigInt.from(s.length))`.
+Every other conversion, and every type test with `is`, is refused.
 
-Cases: `integers_bounded`, `integers_big`, `lengths`, `negative_zero`, `newtype_ranges`.
+Cases: `integers_bounded`, `integers_big`, `lengths`, `negative_zero`, `newtype_ranges`, `reals`.
+
+## Reals
+
+A real is exact, and so is its Dart. Dafny's `real` becomes `Rational` from the runtime package, a
+fraction of two `BigInt`s, and nothing in the generated code rounds.
+
+| Dafny, with `a`, `b` of type `real` | Dart |
+|---|---|
+| `1.5`, `2.0` | `Rational(BigInt.from(3), BigInt.two)`, `Rational(BigInt.two, BigInt.one)` |
+| `-0.25` | `Rational(BigInt.from(-1), BigInt.from(4))` |
+| `-a`, `a + b`, `a - b`, `a * b`, `a / b` | the same operators |
+| `a < b`, `a <= b`, `a > b`, `a >= b`, `a == b`, `a != b` | the same operators |
+| `a.Floor` | `a.floor()`, a `BigInt`: the largest integer that is not above `a` |
+
+A literal is written in lowest terms, and each of its two parts as a literal of type `int` is; see
+[int and nat](#int-and-nat-bigint). A minus sign in front of a literal is part of the literal. Dafny
+proves that no divisor is zero. The conversions to and from the integers are under
+[Conversions](#conversions).
+
+```dafny
+function ThirdTimesThree(x: real): real
+  ensures ThirdTimesThree(x) == x
+{
+  x / 3.0 * 3.0
+}
+```
+
+```dart
+Rational thirdTimesThree(Rational x) =>
+    x /
+    Rational(BigInt.from(3), BigInt.one) *
+    Rational(BigInt.from(3), BigInt.one);
+```
+
+Why a fraction and not a `double`: a `double` rounds, and the Dart would then compute something the
+proof did not cover. The function above is proved to return its argument, and with doubles there are
+arguments for which such code does not. The cost is that the two integers can grow with every
+operation, and a long computation gets slower with them.
+
+A parameter of a public function may be a `real`, where it may not be a `nat`. Every `Rational` that
+a Dart caller can build is a real number, while a `BigInt` can be below zero and so be no `nat`.
+
+Refused:
+
+- a newtype over `real`. A bounded newtype exists to give a native `int`, and a constraint on a
+  `real` would be invisible to Dart;
+- a `real` as the default value of a parameter or a field, and a `real` literal as a `match` pattern.
+  Dart needs a constant in both places, and a `Rational` is none. Compare with `if`.
+
+Cases: `reals`, `refuse_real_newtype`, `refuse_real_default`, `refuse_real_field_default`,
+`refuse_real_literal_pattern`, `refuse_real_type_name`.
 
 ## Strings
 
@@ -1919,7 +1981,7 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 | `type 'N'` (abstract) | a type without a definition has no Dart |
 | `subset type 'N'` | its constraint would be invisible to Dart; use a bounded newtype or the base type |
 | `type synonym 'N'` | it has type parameters; deferred |
-| `newtype 'N': its base type is not int` | only integer newtypes are compiled |
+| `newtype 'N': its base type is not int` | only integer newtypes are compiled; a newtype over `real` is refused here |
 | `newtype 'N': its constraint is not a range` | the constraint must bound the variable between two integer literals |
 | `newtype 'N': its range is not within` -9007199254740991 and 9007199254740991 | a Dart int is exact only there on the web |
 | `newtype 'N': it has members` | deferred |
@@ -1943,7 +2005,6 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 
 | Phrase | Refused because |
 |---|---|
-| `type 'real'` | reals are outside the compiled subset |
 | `type 'char'` | only whole strings are compiled; Dafny and Dart disagree on what a character is |
 | `type 'bv8'` and other bitvectors, `type 'ORDINAL'` | outside the compiled subset |
 | `type 'multiset'`, `type 'iset'`, `type 'imap'`, `type 'array'` | outside the compiled subset |
@@ -1978,9 +2039,9 @@ A reference type is reported as the `class` or `trait` it names.
 | `equality` | Dart knows that the two sides have different constructors |
 | `map display` | it has a constant key twice |
 | `constructor pattern` | it leaves out the arguments of a constructor with fields |
-| `literal pattern` | a literal of type int cannot be a Dart constant pattern; compare with if or match on a bounded newtype |
+| `literal pattern` | a literal of type int or real cannot be a Dart constant pattern; compare with if, or for an integer match on a bounded newtype |
 | `ghost field pattern` | a case cannot test a field that does not exist when the program runs; write `_` or a variable |
-| `conversion` | only conversions between int and bounded newtypes are compiled |
+| `conversion` | only conversions between int, real and bounded newtypes are compiled |
 | `type test` | `is` is outside the compiled subset |
 | `tuple` | it has no components or a ghost component |
 
@@ -2070,12 +2131,17 @@ cannot be allowed, that a project file is no input, and that unverified Dart say
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |
 | `default_parameters` | default values as optional positional and optional named parameters; every kind of constant; calls that leave arguments to their defaults |
-| `runtime_export` | the export of the collection types that public signatures use, through a field and a synonym; a type that only a private function uses |
+| `runtime_export` | the export of the runtime types that public signatures use, through a field and a synonym; a type that only a private function uses |
+| `reals` | `real` as `Rational`: literals, every operator, comparisons, `Floor`, every conversion, a field, a sequence and a synonym; a loop that carries one, and an accumulator over one that stays recursive |
 | `shorthands` | every place where `.red` and `.empty()` are written, and every place where they are not |
 | `shorthands_nested` | short and full values below the top of a place: in a branch on the right side of `==`, in the argument of a call in a branch, in a tuple pattern, in the new values of a tail call |
 | `refuse_class` | a class |
 | `refuse_method_loop` | a method with a loop |
-| `refuse_real` | `real` |
+| `refuse_real_newtype` | a newtype over `real`, reported once and not again where it is used |
+| `refuse_real_default` | a `real` as the default value of a parameter |
+| `refuse_real_field_default` | a `real` as the default value of a field |
+| `refuse_real_literal_pattern` | a literal pattern of type `real` |
+| `refuse_real_type_name` | a datatype `Rational`, which becomes `Rational_`, next to one with that name |
 | `refuse_char` | `char` |
 | `refuse_string_length` | `\|s\|` on a string |
 | `refuse_sequence_slice` | a slice without bounds |
@@ -2138,6 +2204,7 @@ nothing but `dart:core`, and its tests pass on the VM, with dart2js and with dar
 | `ValueSeq<T>` | Dafny's `seq<T>`: an immutable sequence, an `Iterable<T>`. `ValueSeq(iterable)`, `ValueSeq.empty()`, `length`, `[]`, `sublist(start, [end])`, `+`, `contains` |
 | `ValueSet<T>` | Dafny's `set<T>`: an immutable set, an `Iterable<T>`. `ValueSet(iterable)`, `ValueSet.empty()`, `length`, `contains`, `union`, `intersection`, `difference`, `isSubsetOf` |
 | `ValueMap<K, V>` | Dafny's `map<K, V>`: an immutable map. `ValueMap(map)`, `ValueMap.empty()`, `length`, `isEmpty`, `isNotEmpty`, `[]`, `lookup`, `containsKey`, `withEntry`, `keys`, `values`, `entries`, `toMap` |
+| `Rational` | Dafny's `real`: an exact, immutable fraction in lowest terms, with `==` and `hashCode` by value. `Rational(numerator, denominator)`, `Rational.fromBigInt`, `Rational.fromInt`, `Rational.fromDouble`, `+`, `-`, `*`, `/`, `<`, `<=`, `>`, `>=`, `floor`, `isInteger`, `toBigInt`, `toDouble` |
 | `NegativeZeroInt.withoutNegativeZero` | an `int` with JavaScript's negative zero made plain; see [Negative zero](#negative-zero) |
 | `EuclideanInt.euclideanDiv`, `EuclideanBigInt.euclideanDiv` | Dafny's `/` on `int` and on `BigInt` |
 
@@ -2161,15 +2228,20 @@ this package serves a subset and is not Dafny's.
   `ValueMap<String, Entry>(map)`. Each copies, except that a `ValueSeq` or `ValueSet` of exactly the
   same type is returned as it is, which is safe because it is immutable. Go back with `toList()`,
   `toSet()` and `toMap()`.
-- **Elements must be values.** Put numbers, strings, booleans, enums, records, generated classes
-  and the three collections inside a collection. A Dart `List` inside a `ValueSet` compares by
-  identity and breaks the equality the verified code relies on.
+- **A double converts in exactly and out with one rounding.** `Rational.fromDouble(d)` keeps the
+  number that the double holds, so `Rational.fromDouble(0.1)` is not one tenth; write that as
+  `Rational(BigInt.one, BigInt.from(10))`. NaN and the infinities throw an `ArgumentError` at the
+  conversion. `r.toDouble()` rounds once, to the nearest double.
+- **Elements must be values.** Put numbers, `Rational`, strings, booleans, enums, records, generated
+  classes and the three collections inside a collection. A Dart `List` inside a `ValueSet` compares
+  by identity and breaks the equality the verified code relies on.
 - **Name the type arguments the signature names.** A `ValueSeq<Some<int>>` passed where the
   signature says `ValueSeq<Option<int>>` is accepted by Dart's static types and can fail at run
   time when the function adds a `None` to it. Rebuild it with the wider type first:
   `ValueSeq<Option<int>>(items)`.
-- **The library needs Dart 3.13 or later**, and it exports the collection types that its own
-  signatures use. The other names of the runtime package need a dependency on `dafny_values`.
+- **The library needs Dart 3.13 or later**, and it exports the runtime types that its own
+  signatures use, `Rational` among them. The other names of the runtime package need a dependency
+  on `dafny_values`.
 - **Parameters are named and optional as the Dafny declares them.** A default value in a signature
   is the Dafny default.
 - **A bounded newtype checks once.** `Rate(250)` throws a `RangeError`; a `Rate` in hand is in
@@ -2195,12 +2267,13 @@ These are in or near the subset and have a clear Dart, but no golden case yet. E
 refusal until a case covers it.
 
 - A `let` in expression position, and a `let` with a constructor pattern.
-- A literal pattern of type `int` or `nat`.
+- A literal pattern of type `int`, `nat` or `real`.
+- A newtype over `real`.
 - A dot on a field that only some constructors have, and datatype update `d.(f := e)`.
 - Unnamed constructor fields, ghost constructors, constructors with more than 19 fields, functions
   declared inside a datatype.
 - Module-level constants, subset types other than `nat`, type synonyms with type parameters.
-- A default value of type `int` or `nat`, a collection or a tuple as a default value.
+- A default value of type `int`, `nat` or `real`, a collection or a tuple as a default value.
 - Nested modules, abstract modules and refinement.
 - Sequence update `s[i := v]` and sequence prefix comparison; the set comparisons `<`, `>=`, `>`
   and `!!`; `m.Values`, `m.Items`, map merge and map subtraction.
@@ -2211,8 +2284,8 @@ Some simplifications are not refusals and may be revisited.
 
 - A type that is exported with `provides` only is as public in Dart as one exported with
   `reveals`, constructor included.
-- An accumulator over a set, with union or difference, and an accumulator over a bounded newtype
-  stay recursive.
+- An accumulator over a set, with union or difference, an accumulator over a `real` and an
+  accumulator over a bounded newtype stay recursive.
 - The note `Recursive: ...` is on the function that calls itself only. Its callers, and functions
   that call each other in a cycle, have none.
 - A generated call writes out an argument that the Dafny call left to its default.

@@ -40,6 +40,7 @@ public sealed class TypeEmitter {
     switch (type) {
       case BoolType: return "bool";
       case IntType: return "BigInt";
+      case RealType: return Runtime("Rational");
       case SeqType when TypeFacts.IsString(type): return "String";
       case SeqType seq: return $"{Runtime("ValueSeq")}<{argument(seq.Arg)}>";
       case SetType { Finite: true } set: return $"{Runtime("ValueSet")}<{argument(set.Arg)}>";

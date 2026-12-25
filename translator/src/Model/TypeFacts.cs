@@ -12,6 +12,11 @@ public static class TypeFacts {
   /// <summary>Whether the type is an integer of either kind.</summary>
   public static bool IsInteger(Type type) => IsBigInt(type) || Newtype(type) != null;
 
+  /// <summary>
+  /// Whether the type is <c>real</c>, under any synonym. A newtype over <c>real</c> is not one.
+  /// </summary>
+  public static bool IsReal(Type type) => type.NormalizeExpand() is RealType;
+
   /// <summary>Whether the type is <c>string</c>, that is <c>seq&lt;char&gt;</c>.</summary>
   public static bool IsString(Type type) =>
     type.NormalizeExpand() is SeqType seq && seq.Arg.NormalizeExpand() is CharType;
