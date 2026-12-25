@@ -97,7 +97,11 @@ public static class MatchCoverage {
   private static bool CoversAll(ExtendedPattern? pattern) =>
     pattern is null or IdPattern { Arguments: null, ResolvedLit: null, Ctor: null };
 
-  private static object? Literal(ExtendedPattern? pattern) => (pattern as LitPattern)?.OptimisticallyDesugaredLit.Value;
+  // Two spellings of one character are one literal.
+  private static object? Literal(ExtendedPattern? pattern) => (pattern as LitPattern)?.OptimisticallyDesugaredLit switch {
+    CharLiteralExpr character => Emit.CharLiteral.Value(character),
+    var literal => literal?.Value,
+  };
 
   // Dafny allows alternatives only at the top of a pattern.
   private static IEnumerable<ExtendedPattern> Alternatives(ExtendedPattern pattern) =>

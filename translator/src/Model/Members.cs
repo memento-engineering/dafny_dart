@@ -27,11 +27,13 @@ public static class Members {
 
   /// <summary>The type arguments of a call, one for each of <see cref="TypeParameters"/>.</summary>
   public static IEnumerable<Type> TypeArguments(FunctionCallExpr call) =>
-    IsStatic(call.Function)
-      ? call.TypeApplication_AtEnclosingClass.Concat(call.TypeApplication_JustFunction)
-      : call.TypeApplication_JustFunction;
+    IsStatic(call.Function) ? TypeArgumentsInScope(call) : call.TypeApplication_JustFunction;
 
   /// <summary>Every type parameter that the body of the function can name.</summary>
   public static IEnumerable<TypeParameter> TypeParametersInScope(Function function) =>
     (DatatypeOf(function)?.TypeArgs ?? []).Concat(function.TypeArgs);
+
+  /// <summary>The type arguments of a call, one for each of <see cref="TypeParametersInScope"/>.</summary>
+  public static IEnumerable<Type> TypeArgumentsInScope(FunctionCallExpr call) =>
+    (DatatypeOf(call.Function) != null ? call.TypeApplication_AtEnclosingClass : []).Concat(call.TypeApplication_JustFunction);
 }

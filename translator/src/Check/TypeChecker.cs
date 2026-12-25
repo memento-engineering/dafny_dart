@@ -9,12 +9,14 @@ namespace DafnyDart.Check;
 public sealed class TypeChecker {
   private readonly CompiledProgram program;
   private readonly Refusals refusals;
+  private readonly ElementParameters elements;
   private readonly HashSet<string> reported = [];
 
   /// <summary>Creates a checker that adds what it refuses to <paramref name="refusals"/>.</summary>
-  public TypeChecker(CompiledProgram program, Refusals refusals) {
+  public TypeChecker(CompiledProgram program, Refusals refusals, ElementParameters elements) {
     this.program = program;
     this.refusals = refusals;
+    this.elements = elements;
   }
 
   /// <summary>
@@ -27,19 +29,51 @@ public sealed class TypeChecker {
       return true;
     }
 
-    if (reported.Add(problem.Construct)) {
-      refusals.Add(problem.Type.Origin is { line: > 0 } written && written.Uri != null ? written : fallback,
-        problem.Construct, problem.Reason);
-    }
-
+    var (at, construct, reason) = problem;
+    Report(at.Origin is { line: > 0 } written && written.Uri != null ? written : fallback, construct, reason);
     return false;
   }
+
+  /// <summary>
+  /// Refuses a type argument of a call that is unsupported, or that is <c>char</c> where the function
+  /// holds a sequence of its type parameter. Returns whether all of them are supported.
+  /// </summary>
+  public bool CheckTypeArguments(FunctionCallExpr call) {
+    var supported = true;
+    foreach (var argument in Members.TypeArguments(call)) {
+      supported &= Check(argument, call.Origin);
+    }
+
+    // The Dart of an instance call does not name the arguments for the datatype, but they count too.
+    if (Members.TypeParametersInScope(call.Function).Zip(Members.TypeArgumentsInScope(call))
+        .Any(pair => IsCharForElement(call.Function, pair.First, pair.Second))) {
+      var (construct, reason) = CharForElement(call.Function.Name);
+      Report(call.Origin, construct, reason);
+      supported = false;
+    }
+
+    return supported;
+  }
+
+  private void Report(IOrigin origin, string construct, string reason) {
+    if (reported.Add(construct)) {
+      refusals.Add(origin, construct, reason);
+    }
+  }
+
+  // Generic code writes seq<T> as a ValueSeq<T>, and seq<char> is a ValueString everywhere else.
+  private bool IsCharForElement(Declaration holder, TypeParameter parameter, Type argument) =>
+    program.CodePoints && TypeFacts.IsChar(argument) && elements.Contains(holder, parameter);
+
+  private static (string Construct, string Reason) CharForElement(string name) => ($"type argument 'char' of '{name}'",
+    $"'{name}' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write '{name}' for string");
 
   private (Type Type, string Construct, string Reason)? Problem(Type type) {
     const string outside = "it is outside the compiled subset";
     type = type.Normalize();
     return type switch {
       BoolType or IntType or RealType => null,
+      CharType when program.CodePoints => null,
       CharType => (type, "type 'char'",
         "only whole strings are compiled, because Dafny and Dart disagree on what a character is"),
       BitvectorType bits => (type, $"type 'bv{bits.Width}'", outside),
@@ -82,6 +116,11 @@ public sealed class TypeChecker {
       case ClassLikeDecl reference:
         return Reference(type, reference);
       case not null when program.Contains(declaration):
+        if (declaration.TypeArgs.Zip(type.TypeArgs).Any(pair => IsCharForElement(declaration, pair.First, pair.Second))) {
+          var (construct, reason) = CharForElement(declaration.Name);
+          return (type, construct, reason);
+        }
+
         return Arguments(type); // checked, or refused, where it is declared
       default:
         return (type, $"type '{type.Name}'", "it is declared outside the translated program");

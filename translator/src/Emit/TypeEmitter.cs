@@ -46,6 +46,7 @@ public sealed class TypeEmitter {
     switch (type) {
       case BoolType: return "bool";
       case IntType: return "BigInt";
+      case CharType when CodePoints: return "int";
       case RealType: return Runtime("Rational");
       case SeqType when TypeFacts.IsString(type): return CodePoints ? Runtime("ValueString") : "String";
       case SeqType seq: return $"{Runtime("ValueSeq")}<{argument(seq.Arg)}>";

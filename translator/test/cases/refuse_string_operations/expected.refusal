@@ -1,0 +1,11 @@
+input.dfy(5,
+input.dfy(9,
+input.dfy(13,
+input.dfy(17,
+input.dfy(21,
+input.dfy(25,
+input.dfy(29,
+Dart backend: unsupported string slice: Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units
+Dart backend: unsupported string comparison: Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units
+Dart backend: unsupported string membership: Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units
+Dart backend: unsupported type 'char': only whole strings are compiled, because Dafny and Dart disagree on what a character is

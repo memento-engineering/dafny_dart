@@ -103,7 +103,11 @@ Dafny. The limits below apply to the code that runs.
 - `string` as an opaque value: literals, `==`, `!=`, `+`, and literals as match patterns.
   `translate.sh ... --code-points` writes every `string` of the library as a `ValueString`, which
   counts Unicode scalar values as Dafny does. Use it only for a package that has to look at
-  characters. Taking a string apart is still refused with it today. It costs the caller a conversion
+  characters: length, index, slices, `in`, prefix `<=` and `<`, displays such as `[c]`, and `char` with
+  literals, comparisons, patterns and `as` are compiled with it only. A `char` is a Dart `int`. A public
+  function takes a `string` and never a `char`, `+` and `-` on characters are refused (go through `int`),
+  a string is no range of a quantifier (recurse over the index), and generic code over `seq<T>` does
+  not take a string (write it for `string`). The option costs the caller a conversion
   each way: `ValueString(text)`, which throws a `FormatException` on a lone surrogate, and
   `toString()`. With it a string literal is no match pattern (compare with `if`), and a string is no
   default value. The source does not show the choice: the generated header says
@@ -127,7 +131,7 @@ Dafny. The limits below apply to the code that runs.
 | a `class`, `trait`, array or anything mutable | a `datatype` and functions that return new values |
 | a lambda or a function-typed parameter | a named function, or a datatype saying which case is wanted |
 | a `newtype` over `real` | a plain `real`, or whole units in a bounded integer |
-| `\|s\|`, `s[i]`, slices or `<` on a `string` | parse in Dart and pass the parsed value in |
+| `\|s\|`, `s[i]`, slices, `<` or `char` without `--code-points` | translate with the option when the package has to look at characters; otherwise parse in Dart and pass the parsed value in |
 | plain `int` where a size is known | a bounded `newtype`; plain `int` and `nat` are a slow Dart `BigInt` |
 | `forall i :: 0 <= i < \|s\| ==> P(s[i])` | `forall x <- s :: P(x)` |
 | a `const` | a function without parameters |

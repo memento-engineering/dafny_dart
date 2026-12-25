@@ -43,7 +43,8 @@ Use the toolchain in `.tools/`, never a system Dart, Dafny or .NET: always go th
 - **Integers.** A `newtype` whose constraint fits in ±(2^53−1) is a Dart `int`. Plain `int` and
   `nat` are `BigInt`. Dafny's `/` and `%` are Euclidean; Dart's `~/` truncates.
 - **Strings.** Equality only. Length and indexing are refused: Dafny counts Unicode scalar values
-  and Dart counts UTF-16 code units.
+  and Dart counts UTF-16 code units. With `--code-points` a string is a `ValueString` that counts as
+  Dafny does, a `char` is a Dart `int`, and both are compiled.
 - **Generated Dart is committed.** It carries a generated header. CI regenerates it and fails on
   a difference. Never edit a generated file by hand.
 - **Readable output.** Sealed classes for datatypes, `switch` for `match`, Dafny doc comments
