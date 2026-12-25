@@ -118,7 +118,7 @@ public sealed record Walk {
     && Literals.Integer(erasure.Strip(index)) is { IsZero: true };
 
   /// <summary>The walk that a loop is, or null when it keeps the while form.</summary>
-  public static Walk? Of(Loop loop, Erasure erasure, NameTable names) {
+  public static Walk? Of(Loop loop, Erasure erasure, CompiledProgram program, NameTable names) {
     if (erasure.Strip(loop.Function.Body!) is not ITEExpr choice
         || EmptinessTest.Of(choice.Test, erasure) is not { } test
         || erasure.Strip(test.Collection) is not IdentifierExpr { Var: Formal { IsGhost: false } over }
@@ -130,7 +130,7 @@ public sealed record Walk {
     return !erasure.Compiled(atEnd).Any(e => loop.IsCall(e) || IsVariable(e, over, erasure))
       && OnlyWalks(step, loop, over, erasure)
       && IsNameFree(loop.Function, erasure, names)
-      && !new KnownConstructors(erasure, over).HasReport(step)
+      && !new KnownConstructors(program, erasure, over).HasReport(step)
       ? new Walk(over, erasure.Compiled(step).Any(e => IsFirst(e, over, erasure)), step, atEnd, erasure)
       : null;
   }
@@ -167,7 +167,7 @@ public sealed record Walk {
   // A variable takes the name also when nothing reads it and the Dart writes `_` for it.
   private static bool IsNameFree(Function function, Erasure erasure, NameTable names) =>
     !names.IsTopLevel(Element)
-    && function.TypeArgs.All(parameter => NameTable.Of(parameter) != Element)
+    && function.TypeArgs.All(parameter => names.Of(parameter) != Element)
     && function.Ins.Concat(erasure.Compiled(function.Body!).SelectMany(e => Bound(e, erasure)))
       .All(variable => variable.IsGhost || names.Local(variable) != Element);
 

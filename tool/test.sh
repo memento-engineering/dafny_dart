@@ -9,10 +9,13 @@ cases="$root/translator/test/cases"
 work="$root/.tools/scratch/golden"
 
 # Translates one case into $work/<name>/ and says in $work/<name>/result why it fails, if it does.
+# The words of the case's translate.options, when it has one, go to tool/translate.sh after the stem.
 run_case() {
-  local name="$1" dir="$cases/$1" out="$work/$1" status=0 line error
+  local name="$1" dir="$cases/$1" out="$work/$1" status=0 line error options=()
   rm -rf "$out" && mkdir -p "$out"
-  "$root/tool/translate.sh" "$dir/input.dfy" "$out/output" >"$out/log" 2>&1 || status=$?
+  if [ -f "$dir/translate.options" ]; then read -r -a options <"$dir/translate.options"; fi
+  # The bash 3.2 of macOS takes an empty array for an unset variable, so it is expanded only with elements.
+  "$root/tool/translate.sh" "$dir/input.dfy" "$out/output" ${options[@]+"${options[@]}"} >"$out/log" 2>&1 || status=$?
   {
     if [ -f "$dir/expected.dart" ]; then
       if [ "$status" -ne 0 ]; then
@@ -108,12 +111,35 @@ if [ -z "$filter" ]; then
   expect_failure project_file_is_no_input "the input must be one .dfy file" \
     "$root/tool/translate.sh" "$project" "$work/project_file_is_no_input/output"
 
+  # A misspelled argument of the plugin would otherwise give another library without a word.
+  expect_failure unknown_plugin_argument "Dart backend: unknown plugin argument 'no-such-argument'" \
+    dafny build -t:dart "$cases/strings_empty/input.dfy" \
+    --plugin "$root/translator/bin/DafnyDart.dll,no-such-argument" \
+    --output "$work/unknown_plugin_argument/output"
+
   # Dart without a proof says so in its header.
   if "$root/tool/translate.sh" "$root/translator/test/shared/unproved.dfy" "$work/unverified" --no-verify \
       >"$work/unverified.log" 2>&1 && grep -qx '// NOT VERIFIED: the proof was skipped with --no-verify' "$work/unverified.dart"; then
     echo "pass unverified_dart_says_so"
   else
     echo "FAIL unverified_dart_says_so"; cat "$work/unverified.log"
+    failed=$((failed + 1))
+  fi
+
+  # --code-points is no option of Dafny, so it works on either side of one. The header shows both, the
+  # strings right after the version of Dafny and the missing proof after them.
+  any_place="$work/code_points_any_place"
+  rm -rf "$any_place" && mkdir -p "$any_place"
+  any_place_header=$'// Strings: code points\n// NOT VERIFIED: the proof was skipped with --no-verify\n//'
+  if "$root/tool/translate.sh" "$root/translator/test/shared/unproved.dfy" "$any_place/before" --code-points --no-verify \
+      >"$any_place/log" 2>&1 \
+    && "$root/tool/translate.sh" "$root/translator/test/shared/unproved.dfy" "$any_place/after" --no-verify --code-points \
+      >>"$any_place/log" 2>&1 \
+    && cmp "$any_place/before.dart" "$any_place/after.dart" >>"$any_place/log" 2>&1 \
+    && [ "$(grep -A 3 '^// Dafny: ' "$any_place/before.dart" | tail -n +2)" = "$any_place_header" ]; then
+    echo "pass code_points_any_place"
+  else
+    echo "FAIL code_points_any_place"; cat "$any_place/log"; head -n 9 "$any_place/before.dart"
     failed=$((failed + 1))
   fi
 fi

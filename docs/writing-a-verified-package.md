@@ -269,6 +269,22 @@ What changed on the way:
 - Names follow Dart's conventions: `Undo` is `undo`.
 - The eight lemmas and `Everything` are gone. They were for the proof.
 
+**When the package works on text.** A Dafny `string` is a Dart `String`, which is right for a package
+that only compares and joins strings. A package that has to look at characters needs strings that
+count as Dafny does. Pass `--code-points` for one:
+
+```sh
+tool/translate.sh spec/my_rules.dfy lib/src/my_rules.g --code-points
+```
+
+Every string of the library is then a `ValueString`, a string of Unicode scalar values, and the header
+of the file says `// Strings: code points`. Taking a string apart is still refused today, also with
+the option; [Strings](subset.md#with---code-points) says what is compiled. It costs your callers
+something: they pass `ValueString(text)`, which throws a `FormatException` on a lone surrogate, and
+call `toString()` on what comes back. A string can then be neither a `match` pattern nor a default
+value. The Dafny does not show the choice, so whatever regenerates the file, your CI included, must
+pass the same option.
+
 If the translator refuses something, it says what and where. Rewrite that part inside
 [the subset](subset.md), or leave it in hand-written Dart.
 

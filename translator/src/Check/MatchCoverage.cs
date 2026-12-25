@@ -91,7 +91,7 @@ public static class MatchCoverage {
   /// <summary>Whether a pattern matches every value of its type, and Dart sees that without the other cases.</summary>
   public static bool CoversAllAlone(ExtendedPattern pattern) =>
     CoversAll(pattern) || pattern is IdPattern { Ctor: { } ctor, Arguments: { } arguments }
-      && Datatypes.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Record
+      && Datatypes.IsRecord(ctor.EnclosingDatatype!)
       && ctor.Formals.Zip(arguments).All(pair => pair.First.IsGhost || CoversAllAlone(pair.Second));
 
   private static bool CoversAll(ExtendedPattern? pattern) =>

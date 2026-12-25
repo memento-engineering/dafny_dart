@@ -8,12 +8,14 @@ namespace DafnyDart.Emit;
 /// it walks a sequence, runs one branch for each element and the other one after the last.
 /// </summary>
 public sealed class FunctionEmitter {
+  private readonly CompiledProgram program;
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly DocComments docs;
 
   /// <summary>Creates the emitter for one library.</summary>
-  public FunctionEmitter(NameTable names, TypeEmitter types, DocComments docs) {
+  public FunctionEmitter(CompiledProgram program, NameTable names, TypeEmitter types, DocComments docs) {
+    this.program = program;
     this.names = names;
     this.types = types;
     this.docs = docs;
@@ -21,11 +23,11 @@ public sealed class FunctionEmitter {
 
   /// <summary>Returns the top-level Dart function.</summary>
   public string Emit(Function function) {
-    var body = new Body(names, types, function);
+    var body = new Body(program, names, types, function);
     var parameters = new ParameterEmitter(names, types)
       .List(function.Ins.Where(p => !p.IsGhost), p => ("", $"{types.Written(p.Type)} {names.Local(p)}"));
     return $"{Doc(function, body.IsRecursive)}{types.Written(function.ResultType)} {names.Of(function)}"
-      + $"{TypeEmitter.Parameters(function.TypeArgs)}({parameters}) {body.Emit()}";
+      + $"{types.Parameters(function.TypeArgs)}({parameters}) {body.Emit()}";
   }
 
   private string Doc(Function function, bool isRecursive) {
@@ -42,12 +44,12 @@ public sealed class FunctionEmitter {
     private readonly Walk? walk;
     private readonly ExpressionEmitter expressions;
 
-    public Body(NameTable names, TypeEmitter types, Function function) {
+    public Body(CompiledProgram program, NameTable names, TypeEmitter types, Function function) {
       this.names = names;
       this.types = types;
       this.function = function;
       erasure = new Erasure(function);
-      walk = erasure.Loop is { } loop ? Walk.Of(loop, erasure, names) : null;
+      walk = erasure.Loop is { } loop ? Walk.Of(loop, erasure, program, names) : null;
       expressions = new ExpressionEmitter(names, types, erasure, walk);
     }
 
@@ -112,7 +114,7 @@ public sealed class FunctionEmitter {
         Accumulation.None => null,
         Accumulation.Sum or Accumulation.Difference => "BigInt.zero",
         Accumulation.Product => "BigInt.one",
-        _ => TypeFacts.IsString(function.ResultType) ? "''" : ".empty()",
+        _ => TypeFacts.IsString(function.ResultType) && !types.CodePoints ? "''" : ".empty()",
       };
       return start == null ? "" : $"{types.Written(function.ResultType)} {names.Accumulator} = {start};\n";
     }

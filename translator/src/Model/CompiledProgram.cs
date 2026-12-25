@@ -12,10 +12,15 @@ public sealed record CompiledModule(ModuleDefinition Definition, IReadOnlyList<D
 public sealed class CompiledProgram {
   private readonly HashSet<Declaration> all;
   private readonly HashSet<Declaration> isPrivate = [];
+  private readonly HashSet<Declaration> isProvidedOnly = [];
 
-  /// <summary>Collects the compiled modules and declarations of a resolved program.</summary>
-  public CompiledProgram(Program program) {
+  /// <summary>
+  /// Collects the compiled modules and declarations of a resolved program, which is translated with
+  /// its strings as <paramref name="codePoints"/> says.
+  /// </summary>
+  public CompiledProgram(Program program, bool codePoints) {
     Program = program;
+    CodePoints = codePoints;
     Modules = program.Modules()
       .Where(module => module.ShouldCompile(program.Compilation) || Attributes.Contains(module.Attributes, "compile"))
       .Select(module => new CompiledModule(module, CompiledDeclarations(module)))
@@ -23,13 +28,20 @@ public sealed class CompiledProgram {
     all = Modules.SelectMany(module => module.Declarations).ToHashSet();
     foreach (var module in Modules) {
       if (DefaultExports(module.Definition) is { } exported) {
-        isPrivate.UnionWith(module.Declarations.Where(d => !exported.Contains(d)));
+        isPrivate.UnionWith(module.Declarations.Where(d => !exported.ContainsKey(d)));
+        isProvidedOnly.UnionWith(module.Declarations.Where(d => exported.TryGetValue(d, out var isRevealed) && !isRevealed));
       }
     }
   }
 
   /// <summary>Dafny's resolved program.</summary>
   public Program Program { get; }
+
+  /// <summary>
+  /// Whether every string of the library is a <c>ValueString</c>, the string of Unicode scalar values
+  /// of the runtime package. Otherwise every one is a Dart <c>String</c>.
+  /// </summary>
+  public bool CodePoints { get; }
 
   /// <summary>Whether Dafny was asked for the proof. Without one, only a test may use the Dart.</summary>
   public bool IsVerified =>
@@ -46,6 +58,15 @@ public sealed class CompiledProgram {
 
   /// <summary>Whether hand-written Dart can reach the declaration.</summary>
   public bool IsPublic(Declaration declaration) => !isPrivate.Contains(declaration);
+
+  /// <summary>
+  /// Whether hand-written Dart gets the name of a datatype and nothing inside it: the default export
+  /// set provides the datatype, and neither that set nor one it extends reveals it.
+  /// </summary>
+  public bool IsProvidedOnly(DatatypeDecl datatype) => isProvidedOnly.Contains(datatype);
+
+  /// <summary>The Dart shape of a datatype, which depends on what hand-written Dart may see of it.</summary>
+  public DatatypeShape ShapeOf(DatatypeDecl datatype) => Datatypes.ShapeOf(datatype, IsProvidedOnly(datatype));
 
   private static List<Declaration> CompiledDeclarations(ModuleDefinition module) {
     var declarations = new List<Declaration>();
@@ -71,18 +92,22 @@ public sealed class CompiledProgram {
       .ToList();
   }
 
+  // What the default export set and the sets it extends export, and whether any of them reveals it.
   // Null when the module has no export set, which exports everything.
-  private static HashSet<Declaration>? DefaultExports(ModuleDefinition module) {
+  private static Dictionary<Declaration, bool>? DefaultExports(ModuleDefinition module) {
     var sets = module.TopLevelDecls.OfType<ModuleExportDecl>().ToList();
     if (sets.Count == 0) {
       return null;
     }
 
-    var exported = new HashSet<Declaration>();
+    var exported = new Dictionary<Declaration, bool>();
     var visited = new HashSet<ModuleExportDecl>();
     void Take(ModuleExportDecl set) {
       if (visited.Add(set)) {
-        exported.UnionWith(set.Exports.Select(export => export.Decl));
+        foreach (var export in set.Exports) {
+          exported[export.Decl] = !export.Opaque || exported.GetValueOrDefault(export.Decl);
+        }
+
         set.ExtendDecls.ForEach(Take);
       }
     }
