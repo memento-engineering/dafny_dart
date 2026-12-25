@@ -9,10 +9,13 @@ cases="$root/translator/test/cases"
 work="$root/.tools/scratch/golden"
 
 # Translates one case into $work/<name>/ and says in $work/<name>/result why it fails, if it does.
+# The words of the case's translate.options, when it has one, go to tool/translate.sh after the stem.
 run_case() {
-  local name="$1" dir="$cases/$1" out="$work/$1" status=0 line error
+  local name="$1" dir="$cases/$1" out="$work/$1" status=0 line error options=()
   rm -rf "$out" && mkdir -p "$out"
-  "$root/tool/translate.sh" "$dir/input.dfy" "$out/output" >"$out/log" 2>&1 || status=$?
+  if [ -f "$dir/translate.options" ]; then read -r -a options <"$dir/translate.options"; fi
+  # The bash 3.2 of macOS takes an empty array for an unset variable, so it is expanded only with elements.
+  "$root/tool/translate.sh" "$dir/input.dfy" "$out/output" ${options[@]+"${options[@]}"} >"$out/log" 2>&1 || status=$?
   {
     if [ -f "$dir/expected.dart" ]; then
       if [ "$status" -ne 0 ]; then
