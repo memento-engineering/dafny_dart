@@ -22,11 +22,23 @@ public sealed class KnownConstructors {
   private static readonly ImmutableHashSet<KnownConstructor> Nothing = [];
 
   private readonly Erasure erasure;
+  private readonly IVariable? walked;
   private readonly Dictionary<IVariable, Learned> conditions = [];
   private ImmutableHashSet<KnownConstructor> known = Nothing;
 
-  /// <summary>Creates the tracker for one function body.</summary>
-  public KnownConstructors(Erasure erasure) => this.erasure = erasure;
+  /// <summary>
+  /// Creates the tracker for one function body. With <paramref name="walked"/>, a sequence parameter,
+  /// it follows a loop over that sequence, where the first element is a variable. The parameter stands
+  /// for that variable: a sequence has no constructor of its own, and a walk uses it in no other way.
+  /// </summary>
+  public KnownConstructors(Erasure erasure, IVariable? walked = null) {
+    this.erasure = erasure;
+    this.walked = walked;
+  }
+
+  // The variable that Dart may promote for an expression, or null when it is none.
+  private IVariable? VariableOf(Expression expr) =>
+    walked != null && Walk.IsFirst(expr, walked, erasure) ? walked : (erasure.Strip(expr) as IdentifierExpr)?.Var;
 
   /// <summary>Runs <paramref name="visit"/> where <paramref name="learned"/> holds as well.</summary>
   public void With(ImmutableHashSet<KnownConstructor>? learned, System.Action visit) => With<object?>(learned, () => {
@@ -74,8 +86,8 @@ public sealed class KnownConstructors {
         var ctor = Datatypes.TestedBy(discriminator);
         return Datatypes.ShapeOf(ctor.EnclosingDatatype!) switch {
           DatatypeShape.Record => Constant(true),
-          DatatypeShape.Sealed when erasure.Strip(discriminator.Obj) is IdentifierExpr id =>
-            new Learned([new KnownConstructor(id.Var, ctor)], Nothing),
+          DatatypeShape.Sealed when VariableOf(discriminator.Obj) is { } variable =>
+            new Learned([new KnownConstructor(variable, ctor)], Nothing),
           _ => new Learned(Nothing, Nothing),
         };
       default:
@@ -85,14 +97,14 @@ public sealed class KnownConstructors {
 
   /// <summary>What Dart learns about the scrutinee in the case of a pattern.</summary>
   public ImmutableHashSet<KnownConstructor> FromCase(Expression source, ExtendedPattern pattern) {
-    if (erasure.Strip(source) is not IdentifierExpr id) {
+    if (VariableOf(source) is not { } variable) {
       return Nothing;
     }
 
     return pattern switch {
       DisjunctivePattern either => either.Alternatives.Select(p => FromCase(source, p)).Aggregate((a, b) => a.Intersect(b)),
       IdPattern { Ctor: { } ctor } when Datatypes.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed =>
-        [new KnownConstructor(id.Var, ctor)],
+        [new KnownConstructor(variable, ctor)],
       _ => Nothing,
     };
   }
@@ -103,8 +115,11 @@ public sealed class KnownConstructors {
   /// </summary>
   public DatatypeCtor? Of(Expression expr) {
     expr = erasure.Strip(expr);
+    if (VariableOf(expr) is { } variable) {
+      return known.FirstOrDefault(k => ReferenceEquals(k.Variable, variable))?.Constructor;
+    }
+
     return expr switch {
-      IdentifierExpr id => known.FirstOrDefault(k => ReferenceEquals(k.Variable, id.Var))?.Constructor,
       DatatypeValue { Ctor: { EnclosingDatatype: not TupleTypeDecl } ctor } when
         Datatypes.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed => ctor,
       ITEExpr or NestedMatchExpr => Branches(expr, Of).Distinct().ToList() is [{ } same] ? same : null,
@@ -132,6 +147,56 @@ public sealed class KnownConstructors {
       DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } a, DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } b)
       ? a.Arguments.Zip(b.Arguments).Any(pair => AreUnrelated(pair.First, pair.Second))
       : Of(left) is { } first && Of(right) is { } second && first != second;
+
+  /// <summary>
+  /// Whether Dart's analyzer would report something in a compiled expression, because it knows a
+  /// constructor there: a test that is always true, a match with dead cases, or an equality of two
+  /// values that are never equal. These are the questions the checker asks, in the same places.
+  /// </summary>
+  public bool HasReport(Expression expr) {
+    expr = erasure.Strip(expr);
+    switch (expr) {
+      case MemberSelectExpr { Member: DatatypeDiscriminator } test when Of(test.Obj) == Datatypes.TestedBy(test):
+      case BinaryExpr { ResolvedOp: ResolvedOp.EqCommon or ResolvedOp.NeqCommon } equality
+          when AreUnrelated(equality.E0, equality.E1):
+        return true;
+      case ITEExpr conditional:
+        var outcome = From(conditional.Test);
+        return HasReport(conditional.Test)
+          || With(outcome.WhenTrue, () => HasReport(conditional.Thn))
+          || With(outcome.WhenFalse, () => HasReport(conditional.Els));
+      case BinaryExpr { ResolvedOp: ResolvedOp.And or ResolvedOp.Or or ResolvedOp.Imp } binary:
+        var left = From(binary.E0);
+        return HasReport(binary.E0)
+          || With(binary.ResolvedOp == ResolvedOp.Or ? left.WhenFalse : left.WhenTrue, () => HasReport(binary.E1));
+      case ComprehensionExpr comprehension when CollectionRange.Of(comprehension) is { } range:
+        return HasReport(range.Source) || HasReport(range.Conditions, comprehension.Term);
+      case NestedMatchExpr match:
+        return IsNarrow(match.Source) || HasReport(match.Source)
+          || match.Cases.Any(c => With(FromCase(match.Source, c.Pat), () => HasReport(c.Body)));
+      case LetExpr let:
+        foreach (var (pattern, value) in let.LHSs.Zip(let.RHSs).Where(pair => !erasure.IsDropped(pair.First))) {
+          if (HasReport(value)) {
+            return true;
+          }
+
+          if (pattern.Var is { } bound) {
+            Bind(bound, value);
+          }
+        }
+
+        return HasReport(let.Body);
+      default:
+        return erasure.Children(expr).Any(HasReport);
+    }
+  }
+
+  // Each condition is reached only when the ones before it hold, and the term when all of them do.
+  private bool HasReport(IReadOnlyList<Expression> conditions, Expression term) =>
+    conditions.Count == 0
+      ? HasReport(term)
+      : HasReport(conditions[0])
+        || With(From(conditions[0]).WhenTrue, () => HasReport([.. conditions.Skip(1)], term));
 
   private List<T> Branches<T>(Expression choice, System.Func<Expression, T> compute) {
     if (choice is ITEExpr conditional) {

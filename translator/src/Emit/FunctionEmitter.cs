@@ -4,7 +4,8 @@ namespace DafnyDart.Emit;
 
 /// <summary>
 /// Writes a function: its signature, and its body either as one expression or as a block of finals,
-/// early returns and switch statements, which a tail-recursive function repeats in a loop.
+/// early returns and switch statements. A tail-recursive function repeats that block in a loop, or, when
+/// it walks a sequence, runs one branch for each element and the other one after the last.
 /// </summary>
 public sealed class FunctionEmitter {
   private readonly NameTable names;
@@ -38,6 +39,7 @@ public sealed class FunctionEmitter {
     private readonly TypeEmitter types;
     private readonly Function function;
     private readonly Erasure erasure;
+    private readonly Walk? walk;
     private readonly ExpressionEmitter expressions;
 
     public Body(NameTable names, TypeEmitter types, Function function) {
@@ -45,7 +47,8 @@ public sealed class FunctionEmitter {
       this.types = types;
       this.function = function;
       erasure = new Erasure(function);
-      expressions = new ExpressionEmitter(names, types, erasure);
+      walk = erasure.Loop is { } loop ? Walk.Of(loop, erasure, names) : null;
+      expressions = new ExpressionEmitter(names, types, erasure, walk);
     }
 
     public bool IsRecursive => erasure.IsRecursive;
@@ -54,10 +57,15 @@ public sealed class FunctionEmitter {
 
     public string Emit() {
       var body = function.Body!;
-      return erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Statements(body, isLast: true)}}}\n}}"
+      return walk != null ? $"{{\n{Accumulator()}{ForIn(walk)}}}"
+        : erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Statements(body, isLast: true)}}}\n}}"
         : erasure.NeedsStatements(body) ? $"{{\n{Statements(body, isLast: true)}}}"
         : $"=> {expressions.Value(body, function.ResultType).Text};";
     }
+
+    private string ForIn(Walk walk) =>
+      $"for (final {(walk.ReadsElement ? Walk.Element : "_")} in {names.Local(walk.Over)}) {{\n"
+      + $"{Statements(walk.Step, isLast: true)}}}\n{Statements(walk.AtEnd, isLast: false)}";
 
     // Every path through the result ends in a return, or in a loop with the next step, which is why an
     // `if` needs no `else`. The last statement of a loop body is followed by the next step anyway.
@@ -84,10 +92,11 @@ public sealed class FunctionEmitter {
       }
     }
 
-    // One assignment for all parameters: Dart computes every new value before it assigns the first.
+    // One assignment for all parameters: Dart computes every new value before it assigns the first. The
+    // sequence of a walk is not assigned, because the for-in loop moves on by itself.
     private string NextStep(FunctionCallExpr call) {
       var changed = function.Ins.Zip(call.Args)
-        .Where(pair => !pair.First.IsGhost
+        .Where(pair => !pair.First.IsGhost && pair.First != walk?.Over
           && !(erasure.Strip(pair.Second) is IdentifierExpr id && id.Var == pair.First))
         .Select(pair => (Name: names.Local(pair.First), Value: expressions.NewValue(pair.Second)))
         .ToList();

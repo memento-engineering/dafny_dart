@@ -11,14 +11,19 @@ public sealed partial class ExpressionEmitter {
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly Erasure erasure;
+  private readonly Walk? walk;
   private bool inFull;
   private bool inConstant;
 
-  /// <summary>Creates the emitter for the body that <paramref name="erasure"/> was made for.</summary>
-  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure) {
+  /// <summary>
+  /// Creates the emitter for the body that <paramref name="erasure"/> was made for. In a
+  /// <paramref name="walk"/> the first element of the sequence is the loop variable.
+  /// </summary>
+  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure, Walk? walk = null) {
     this.names = names;
     this.types = types;
     this.erasure = erasure;
+    this.walk = walk;
   }
 
   /// <summary>The Dart whose value is the value of the Dafny expression, in the Dart type of its type.</summary>

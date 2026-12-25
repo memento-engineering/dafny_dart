@@ -71,3 +71,119 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
       }
       : null;
 }
+
+/// <summary>
+/// A loop that only reads the first element of a sequence parameter and passes on the rest, so that
+/// it is written as <c>for (final item in s)</c>; see "A walk over a sequence" in docs/subset.md. In
+/// the comments, <c>s</c> is the parameter.
+///
+/// The body is an <c>if</c> on whether <c>s</c> is empty. The empty branch neither calls the function
+/// nor mentions <c>s</c>. The other one uses <c>s</c> only as <c>s[0]</c>, and as <c>s[1..]</c> in the
+/// place of <c>s</c> in a recursive call. The name of the loop variable is free, and Dart's analyzer
+/// has nothing to report once <c>s[0]</c> is a variable. Only compiled code counts.
+/// </summary>
+public sealed record Walk {
+  /// <summary>The Dart name of the loop variable.</summary>
+  public const string Element = "item";
+
+  private readonly Erasure erasure;
+
+  private Walk(Formal over, bool readsElement, Expression step, Expression atEnd, Erasure erasure) {
+    Over = over;
+    ReadsElement = readsElement;
+    Step = step;
+    AtEnd = atEnd;
+    this.erasure = erasure;
+  }
+
+  /// <summary>The sequence parameter that the loop walks.</summary>
+  public Formal Over { get; }
+
+  /// <summary>Whether the compiled code of a step reads the element.</summary>
+  public bool ReadsElement { get; }
+
+  /// <summary>The branch for a sequence that is not empty: what the loop does for one element.</summary>
+  public Expression Step { get; }
+
+  /// <summary>The branch for the empty sequence: what follows the last element.</summary>
+  public Expression AtEnd { get; }
+
+  /// <summary>Whether an expression is <c>s[0]</c>.</summary>
+  public bool IsElement(Expression expr) => IsFirst(expr, Over, erasure);
+
+  /// <summary>Whether an expression is the first element of the sequence that a variable holds.</summary>
+  public static bool IsFirst(Expression expr, IVariable sequence, Erasure erasure) =>
+    erasure.Strip(expr) is SeqSelectExpr { SelectOne: true, E0: { } index } select
+    && IsVariable(select.Seq, sequence, erasure)
+    && Literals.Integer(erasure.Strip(index)) is { IsZero: true };
+
+  /// <summary>The walk that a loop is, or null when it keeps the while form.</summary>
+  public static Walk? Of(Loop loop, Erasure erasure, NameTable names) {
+    if (erasure.Strip(loop.Function.Body!) is not ITEExpr choice
+        || EmptinessTest.Of(choice.Test, erasure) is not { } test
+        || erasure.Strip(test.Collection) is not IdentifierExpr { Var: Formal { IsGhost: false } over }
+        || over.Type.NormalizeExpand() is not SeqType || TypeFacts.IsString(over.Type)) {
+      return null;
+    }
+
+    var (atEnd, step) = test.IsEmpty ? (choice.Thn, choice.Els) : (choice.Els, choice.Thn);
+    return !erasure.Compiled(atEnd).Any(e => loop.IsCall(e) || IsVariable(e, over, erasure))
+      && OnlyWalks(step, loop, over, erasure)
+      && IsNameFree(loop.Function, erasure, names)
+      && !new KnownConstructors(erasure, over).HasReport(step)
+      ? new Walk(over, erasure.Compiled(step).Any(e => IsFirst(e, over, erasure)), step, atEnd, erasure)
+      : null;
+  }
+
+  // Whether every use of the sequence is its first element, or its rest in the place of the sequence
+  // in a recursive call, and every recursive call passes that rest.
+  private static bool OnlyWalks(Expression expr, Loop loop, Formal over, Erasure erasure) {
+    expr = erasure.Strip(expr);
+    if (IsFirst(expr, over, erasure)) {
+      return true;
+    }
+
+    if (IsVariable(expr, over, erasure)) {
+      return false;
+    }
+
+    if (expr is not FunctionCallExpr call || !loop.IsCall(call)) {
+      return erasure.Children(expr).All(child => OnlyWalks(child, loop, over, erasure));
+    }
+
+    return call.Function.Ins.Zip(call.Args).Where(pair => !pair.First.IsGhost).All(pair => pair.First == over
+      ? IsRest(pair.Second, over, erasure)
+      : OnlyWalks(pair.Second, loop, over, erasure));
+  }
+
+  private static bool IsRest(Expression expr, IVariable sequence, Erasure erasure) =>
+    erasure.Strip(expr) is SeqSelectExpr { SelectOne: false, E0: { } start, E1: null } select
+    && IsVariable(select.Seq, sequence, erasure)
+    && Literals.Integer(erasure.Strip(start)) is { IsOne: true };
+
+  private static bool IsVariable(Expression expr, IVariable variable, Erasure erasure) =>
+    erasure.Strip(expr) is IdentifierExpr id && id.Var == variable;
+
+  // A variable takes the name also when nothing reads it and the Dart writes `_` for it.
+  private static bool IsNameFree(Function function, Erasure erasure, NameTable names) =>
+    !names.IsTopLevel(Element)
+    && function.TypeArgs.All(parameter => NameTable.Of(parameter) != Element)
+    && function.Ins.Concat(erasure.Compiled(function.Body!).SelectMany(e => Bound(e, erasure)))
+      .All(variable => variable.IsGhost || names.Local(variable) != Element);
+
+  // The variables that a stripped expression itself binds.
+  private static IEnumerable<IVariable> Bound(Expression expr, Erasure erasure) => expr switch {
+    LetExpr let => let.LHSs.Where(pattern => !erasure.IsDropped(pattern)).SelectMany(pattern => pattern.Vars),
+    ComprehensionExpr comprehension => comprehension.BoundVars,
+    NestedMatchExpr match => match.Cases.SelectMany(c => Bound(c.Pat)),
+    _ => [],
+  };
+
+  private static IEnumerable<IVariable> Bound(ExtendedPattern pattern) => pattern switch {
+    DisjunctivePattern either => either.Alternatives.SelectMany(Bound),
+    IdPattern { Ctor: { } ctor, Arguments: { } arguments } =>
+      ctor.Formals.Zip(arguments).Where(pair => !pair.First.IsGhost).SelectMany(pair => Bound(pair.Second)),
+    IdPattern { BoundVar: { } variable } => [variable],
+    _ => [],
+  };
+}
