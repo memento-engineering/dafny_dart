@@ -280,10 +280,10 @@ tool/translate.sh spec/my_rules.dfy lib/src/my_rules.g --code-points
 Every string of the library is then a `ValueString`, a string of Unicode scalar values, and the header
 of the file says `// Strings: code points`. Length, indexing, slices and characters are then compiled;
 [Strings](subset.md#with---code-points) says how. A `char` is a Dart `int`, and a public function takes
-a string and never a `char`. The option costs your callers something: they pass `ValueString(text)`, which throws a `FormatException` on a lone surrogate, and
-call `toString()` on what comes back. A string can then be neither a `match` pattern nor a default
-value. The Dafny does not show the choice, so whatever regenerates the file, your CI included, must
-pass the same option.
+a string and never a `char`. The option costs your callers something: they pass `ValueString(text)`,
+which throws a `FormatException` on a lone surrogate, and call `toString()` on what comes back. A
+string can then be neither a `match` pattern nor a default value. The Dafny does not show the choice,
+so whatever regenerates the file, your CI included, must pass the same option.
 
 If the translator refuses something, it says what and where. Rewrite that part inside
 [the subset](subset.md), or leave it in hand-written Dart.
