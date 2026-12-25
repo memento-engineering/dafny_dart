@@ -174,6 +174,7 @@ Two costs remain, and both grow with the square of the register's size:
   package copies when an entry is added. At 100,000 entries a build takes minutes, where the
   hand-written code takes under a tenth of a second. Sharing storage for maps and sets was built
   and then taken out again: two reviews each found a way for it to give a wrong answer.
+  The runtime library has changed since: adding an entry to a map no longer copies it, and these numbers were not measured again.
 - **The cycle check.** It scans every citation for each entry it visits. It is still faster than
   the hand-written check from 1,000 entries up (2.6 s against 16 s on a ring of 10,000) and uses
   far less memory.

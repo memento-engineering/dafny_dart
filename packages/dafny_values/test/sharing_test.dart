@@ -791,6 +791,42 @@ void main() {
     expect(rest, ValueString('y'));
   });
 
+  test('a loop that adds entries to a map does not copy each time', () {
+    const steps = 100000;
+    const allowed = Duration(seconds: 5);
+    final watch = Stopwatch()..start();
+    var map = ValueMap<int, int>.empty();
+    for (var i = 1; i <= steps; i++) {
+      map = map.withEntry(i, i);
+      if (i % 1000 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(map.length, steps);
+    expect(map.keys.first, 1);
+    expect(map.keys.last, steps);
+    expect(map[steps ~/ 2], steps ~/ 2);
+    expect(map.lookup(steps + 1), isNull);
+  });
+
+  test('a loop that adds elements to a set does not copy each time', () {
+    const steps = 100000;
+    const allowed = Duration(seconds: 5);
+    final watch = Stopwatch()..start();
+    var set = ValueSet<int>.empty();
+    for (var i = 1; i <= steps; i++) {
+      set = set.union(ValueSet<int>([i]));
+      if (i % 1000 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(set.length, steps);
+    expect(set.first, 1);
+    expect(set.last, steps);
+    expect(set.contains(steps ~/ 2), isTrue);
+    expect(set.contains(steps + 1), isFalse);
+  });
+
   test(
     'a stack overflow while a collection grows does no harm',
     () {

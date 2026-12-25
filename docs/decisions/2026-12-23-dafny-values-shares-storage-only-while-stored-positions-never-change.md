@@ -14,7 +14,8 @@ register:
   updates:
     - "generated-collections-are-value-types-from-dafny-values"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - dafny-values-finds-set-and-map-elements-through-a-trie-that-never-changes
   bead: "dfd-stf"
   legacy-id: null
 ---

@@ -1,3 +1,6 @@
+import 'hash_trie.dart';
+import 'value_seq.dart';
+
 /// An immutable finite set that compares by content: Dafny's `set<T>`.
 ///
 /// Two sets are equal when each contains every element of the other,
@@ -24,16 +27,23 @@ final class ValueSet<T> extends Iterable<T> {
     if (elements is ValueSet<T> && elements.runtimeType == ValueSet<T>) {
       return elements;
     }
-    return ValueSet._(Set<T>.of(elements));
+    return ValueSet._distinct(Set<T>.of(elements));
   }
 
   /// Creates the set with no elements.
-  ValueSet.empty() : this._(<T>{});
+  ValueSet.empty() : this._(ValueSeq<T>.empty(), const HashTrie.empty());
 
-  ValueSet._(this._items);
+  /// Creates a set of [elements], no two of which are equal.
+  ValueSet._distinct(Iterable<T> elements)
+    : this._(ValueSeq<T>(elements), HashTrie.of(elements));
 
-  /// The elements, in a set that keeps insertion order and is never changed.
-  final Set<T> _items;
+  ValueSet._(this._items, this._index);
+
+  /// The elements, in insertion order.
+  final ValueSeq<T> _items;
+
+  /// Leads from the hash of an element to its position in [_items].
+  final HashTrie _index;
 
   /// The number of elements. Constant time.
   @override
@@ -48,53 +58,77 @@ final class ValueSet<T> extends Iterable<T> {
   @override
   Iterator<T> get iterator => _items.iterator;
 
-  /// Whether [element] is a member: Dafny's `element in s`. Constant time.
+  /// Whether [element] is a member: Dafny's `element in s`.
+  ///
+  /// It follows one short path through an index, whatever the length.
   @override
-  bool contains(Object? element) => _items.contains(element);
+  bool contains(Object? element) =>
+      _index.find(_items, element, HashTrie.hashOf(element)) >= 0;
 
   /// The members of this set or of [other]: Dafny's `s + t`.
   ///
   /// The result iterates this set's elements first, then those only in
   /// [other].
+  ///
+  /// It costs one short path through an index for each element of [other], and
+  /// does not copy this set: a loop that adds to its own last result takes the
+  /// same small time for each element. The exception is a second union from the
+  /// same set, which copies the order of its elements once.
   ValueSet<T> union(ValueSet<T> other) {
     if (other.isEmpty) return this;
     if (isEmpty) return ValueSet<T>(other);
-    final items = Set<T>.of(_items)..addAll(other._items);
-    return items.length == length ? this : ValueSet._(items);
+    var result = this;
+    for (final element in other._items) {
+      result = result._adding(element);
+    }
+    return result;
+  }
+
+  /// This set with [element], or this set itself when it has an equal one.
+  ///
+  /// The code of the elements runs first. Then each part is made from finished
+  /// ones and the set last, so an addition that is cut short leaves no trace.
+  ValueSet<T> _adding(T element) {
+    final hash = HashTrie.hashOf(element);
+    if (_index.find(_items, element, hash) >= 0) return this;
+    final items = _items + ValueSeq<T>([element]);
+    final index = _index.adding(hash, length);
+    return ValueSet._(items, index);
   }
 
   /// The members of this set that are also in [other]: Dafny's `s * t`.
   ///
-  /// The result keeps this set's iteration order.
-  ValueSet<T> intersection(ValueSet<Object?> other) {
-    final items = <T>{
-      for (final item in _items)
-        if (other._items.contains(item)) item,
-    };
-    return items.length == length ? this : ValueSet._(items);
-  }
+  /// The result keeps this set's iteration order. The cost is linear in the
+  /// length of this set.
+  ValueSet<T> intersection(ValueSet<Object?> other) =>
+      _keeping((item) => other.contains(item));
 
   /// The members of this set that are not in [other]: Dafny's `s - t`.
   ///
-  /// The result keeps this set's iteration order.
-  ValueSet<T> difference(ValueSet<Object?> other) {
-    final items = <T>{
+  /// The result keeps this set's iteration order. The cost is linear in the
+  /// length of this set.
+  ValueSet<T> difference(ValueSet<Object?> other) =>
+      _keeping((item) => !other.contains(item));
+
+  /// The elements that pass [test], or this set itself when all do.
+  ValueSet<T> _keeping(bool Function(T item) test) {
+    final kept = [
       for (final item in _items)
-        if (!other._items.contains(item)) item,
-    };
-    return items.length == length ? this : ValueSet._(items);
+        if (test(item)) item,
+    ];
+    return kept.length == length ? this : ValueSet._distinct(kept);
   }
 
   /// Whether every member of this set is in [other]: Dafny's `s <= t`.
   bool isSubsetOf(ValueSet<Object?> other) =>
-      length <= other.length && _items.every(other._items.contains);
+      length <= other.length && _items.every(other.contains);
 
   @override
   bool operator ==(Object other) {
     if (identical(this, other)) return true;
     return other is ValueSet<Object?> &&
         other.length == length &&
-        _items.every(other._items.contains);
+        _items.every(other.contains);
   }
 
   /// A hash of the elements that ignores their order. It is computed once
