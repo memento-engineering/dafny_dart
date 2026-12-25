@@ -16,7 +16,8 @@ register:
   updates:
     - "the-toolchain-is-bootstrapped-into-a-gitignored-tools-directory"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-net-sdk-is-pinned-by-version-and-sha-512
   bead: "dfd-duv"
   legacy-id: null
 ---
