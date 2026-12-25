@@ -14,7 +14,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - dafnys-real-is-translated-to-rational-and-stays-exact
   bead: "dfd-046"
   legacy-id: null
 ---

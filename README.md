@@ -81,19 +81,21 @@ or later** (Flutter 3.47 or later). The translator's own tools bring their own D
 ## What Dafny it accepts
 
 The translator accepts a deliberate subset: datatypes, pure functions, `match`, sequences, sets,
-maps, tuples, strings and integers. It refuses everything else with an error that names the
+maps, tuples, strings, integers and reals. It refuses everything else with an error that names the
 construct and its position. It never guesses.
 
-Classes, methods, loops, the heap, traits and reals are outside the subset.
+Classes, methods, loops, the heap and traits are outside the subset.
 
-Three rules are worth knowing early:
+Four rules are worth knowing early:
 
 - **Integers.** A `newtype` whose range fits in 53 bits becomes a Dart `int`, which is exact on
   the web. Plain `int` and `nat` become `BigInt`.
+- **Reals.** Dafny's `real` is an exact number and becomes `Rational`, an exact fraction. A `double`
+  converts in exactly and out with one rounding. A `newtype` over `real` is refused.
 - **Strings.** You can compare and join strings. Length and indexing are refused, because Dafny
   counts Unicode characters and Dart counts UTF-16 code units.
 - **Equality.** Dafny compares values by content. Generated classes define `==` and `hashCode`
-  to match, and sequences, sets and maps use the value types in
+  to match, and sequences, sets, maps and reals use the value types in
   [`packages/dafny_values`](packages/dafny_values).
 
 [`docs/subset.md`](docs/subset.md) is the full reference: every accepted construct, the Dart it

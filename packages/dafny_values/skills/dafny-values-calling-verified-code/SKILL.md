@@ -52,8 +52,8 @@ final names = ValueSeq<String>(['ada', 'grace']);
 final result = headOr(names, 'nobody');
 ```
 
-A verified package also exports the collection types that its own signatures use, so importing
-the package is often enough. Depend on `dafny_values` yourself for anything else from it.
+A verified package also exports the runtime types that its own signatures use, `Rational` among
+them, so importing the package is often enough. Depend on `dafny_values` yourself for anything else from it.
 
 - **Convert once, at the boundary.** Build the value types where your data enters the verified
   code and convert back where it leaves. Each conversion copies.
@@ -72,7 +72,7 @@ the package is often enough. Depend on `dafny_values` yourself for anything else
 ## Exact fractions
 
 `Rational` is an exact fraction of two `BigInt`s, which is what Dafny's `real` is and a `double` is
-not. The translator still refuses `real`, so no generated signature shows it yet.
+not. Generated code uses it wherever the Dafny says `real`. A `newtype` over `real` is still refused.
 
 - **Do not compute in `double` and convert afterwards.** The rounding has then already happened.
   Convert each input once, at the boundary, and compute with `Rational`.
