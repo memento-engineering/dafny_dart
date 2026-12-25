@@ -148,7 +148,7 @@ public sealed partial class ExpressionEmitter {
       return DartExpr.Primary(EnumValue(ctor, place));
     }
 
-    var arguments = Arguments(ctor.Formals, value.Arguments, NameTable.Field);
+    var arguments = Arguments(ctor.Formals, value.Arguments, names.Field);
     var isConst = arguments == "" && !inConstant && Constants.IsClosed(value.Type);
     var name = names.Of(shape == DatatypeShape.Record ? datatype : ctor);
     return DartExpr.Primary($"{(isConst ? "const " : "")}{name}{types.DerivedArguments(value.Type.NormalizeExpand().TypeArgs)}({arguments})");
@@ -162,7 +162,7 @@ public sealed partial class ExpressionEmitter {
         return Value(select.Obj).Dot($"${int.Parse(component.Name) + 1}");
       case DatatypeDestructor { EnclosingClass: DatatypeDecl datatype } field
           when Datatypes.IsInEveryConstructor(datatype, field.Name):
-        return Value(select.Obj).Dot(NameTable.Field(field.CorrespondingFormals[0]));
+        return Value(select.Obj).Dot(names.Field(field.CorrespondingFormals[0]));
       case SpecialField { SpecialId: SpecialField.ID.Keys }:
         return Value(select.Obj).Dot("keys");
       case SpecialField { SpecialId: SpecialField.ID.Floor }:

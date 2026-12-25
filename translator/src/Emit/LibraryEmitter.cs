@@ -16,7 +16,7 @@ public sealed class LibraryEmitter {
   public LibraryEmitter(CompiledProgram program, NameTable names) {
     this.program = program;
     this.names = names;
-    types = new TypeEmitter(names);
+    types = new TypeEmitter(names, program.CodePoints);
     docs = new DocComments(program.Program.Options, names);
   }
 

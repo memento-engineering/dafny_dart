@@ -24,7 +24,7 @@ public sealed class FunctionEmitter {
     var parameters = new ParameterEmitter(names, types)
       .List(function.Ins.Where(p => !p.IsGhost), p => ("", $"{types.Written(p.Type)} {names.Local(p)}"));
     return $"{Doc(function, body.IsRecursive)}{types.Written(function.ResultType)} {names.Of(function)}"
-      + $"{TypeEmitter.Parameters(function.TypeArgs)}({parameters}) {body.Emit()}";
+      + $"{types.Parameters(function.TypeArgs)}({parameters}) {body.Emit()}";
   }
 
   private string Doc(Function function, bool isRecursive) {

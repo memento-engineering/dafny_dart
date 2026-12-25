@@ -8,6 +8,13 @@ public sealed class NameTable {
   private readonly Dictionary<Declaration, string> names = [];
   private readonly Dictionary<string, Declaration> topLevel = [];
   private readonly HashSet<IVariable> closureParameters = [];
+  private readonly bool codePoints;
+
+  /// <summary>
+  /// Creates an empty table for a library whose strings are as <paramref name="codePoints"/> says,
+  /// which decides whether <c>ValueString</c> is a name that Dart needs.
+  /// </summary>
+  public NameTable(bool codePoints) => this.codePoints = codePoints;
 
   /// <summary>
   /// Gives a declaration a name of the library, and returns the declaration that already has that
@@ -42,10 +49,10 @@ public sealed class NameTable {
         "the translator has no Dart name for this declaration");
 
   /// <summary>The Dart name of a type parameter.</summary>
-  public static string Of(TypeParameter parameter) => NameRules.Plain(parameter.Name);
+  public string Of(TypeParameter parameter) => NameRules.Plain(parameter.Name, codePoints);
 
   /// <summary>The Dart name of a datatype field.</summary>
-  public static string Field(Formal field) => NameRules.Field(field.Name);
+  public string Field(Formal field) => NameRules.Field(field.Name, codePoints);
 
   /// <summary>
   /// The Dart name of a parameter, let variable, pattern variable or quantifier variable. One that
@@ -58,15 +65,15 @@ public sealed class NameTable {
     }
 
     return Free(closureParameters.Contains(variable)
-      ? NameRules.ClosureParameter(variable.Name)
-      : NameRules.Plain(variable.Name));
+      ? NameRules.ClosureParameter(variable.Name, codePoints)
+      : NameRules.Plain(variable.Name, codePoints));
   }
 
   /// <summary>
   /// The Dart name of the variable in which a loop collects the operands around its recursive calls.
   /// It follows the rule for a variable that the author named <c>acc</c>.
   /// </summary>
-  public string Accumulator => Free(NameRules.Plain("acc"));
+  public string Accumulator => Free(NameRules.Plain("acc", codePoints));
 
   private string Free(string name) => IsTopLevel(name) ? name + "_" : name;
 

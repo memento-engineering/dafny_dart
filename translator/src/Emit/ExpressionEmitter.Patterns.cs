@@ -44,7 +44,7 @@ public sealed partial class ExpressionEmitter {
     }
 
     var arguments = fields.Where(f => !MatchesAnything(f.Pattern)).Select(f => {
-      var field = NameTable.Field(f.Field);
+      var field = names.Field(f.Field);
       var inner = Pattern(f.Pattern, f.Type, f.Field.Type);
       return inner == $"final {field}" ? $":{inner}" : $"{field}: {inner}";
     });

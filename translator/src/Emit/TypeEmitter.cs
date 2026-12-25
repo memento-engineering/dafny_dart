@@ -6,8 +6,14 @@ namespace DafnyDart.Emit;
 public sealed class TypeEmitter {
   private readonly NameTable names;
 
-  /// <summary>Creates the emitter for one library.</summary>
-  public TypeEmitter(NameTable names) => this.names = names;
+  /// <summary>Creates the emitter for one library, whose strings are as <paramref name="codePoints"/> says.</summary>
+  public TypeEmitter(NameTable names, bool codePoints) {
+    this.names = names;
+    CodePoints = codePoints;
+  }
+
+  /// <summary>Whether a string is a <c>ValueString</c> in this library, and not a Dart <c>String</c>.</summary>
+  public bool CodePoints { get; }
 
   /// <summary>Whether anything written so far needs the import of the runtime package.</summary>
   public bool UsesRuntime { get; private set; }
@@ -28,7 +34,7 @@ public sealed class TypeEmitter {
   public string DerivedArguments(IEnumerable<Type> types) => Brackets(types.Select(Derived));
 
   /// <summary>Type parameters with their brackets, or nothing.</summary>
-  public static string Parameters(IEnumerable<TypeParameter> parameters) => Brackets(parameters.Select(NameTable.Of));
+  public string Parameters(IEnumerable<TypeParameter> parameters) => Brackets(parameters.Select(names.Of));
 
   /// <summary>Joins type arguments and puts them in brackets, or returns nothing when there are none.</summary>
   public static string Brackets(IEnumerable<string> arguments) {
@@ -49,7 +55,7 @@ public sealed class TypeEmitter {
         return argument(meant);
       case UserDefinedType user:
         switch (user.ResolvedClass) {
-          case TypeParameter parameter: return NameTable.Of(parameter);
+          case TypeParameter parameter: return names.Of(parameter);
           case TupleTypeDecl { Dims: >= 2 }: return $"({string.Join(", ", user.TypeArgs.Select(argument))})";
           case { } nat when TypeFacts.IsNat(nat): return "BigInt";
           case IndDatatypeDecl or NewtypeDecl: return names.Of(user.ResolvedClass) + Brackets(user.TypeArgs.Select(argument));

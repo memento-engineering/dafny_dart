@@ -71,7 +71,7 @@ public class DartBackend : DafnyExecutableBackend {
     var refusals = new Refusals();
     var dart = "";
     try {
-      var compiled = new CompiledProgram(program);
+      var compiled = new CompiledProgram(program, codePoints: false);
       var names = new SubsetChecker(compiled, refusals).Check();
       if (!refusals.Any) {
         dart = new LibraryEmitter(compiled, names).Emit();
