@@ -433,7 +433,7 @@ public sealed class ExpressionChecker {
     if (types.Check(match.Source.Type, match.Source.Origin)
         && MatchCoverage.Missing(match.Source.Type, match.Cases.Select(c => c.Pat)) is { } missing) {
       Refuse(match, "match", $"no case for {missing}, which Dart cannot know is impossible; write the case out");
-    } else if (known.IsNarrow(match.Source)) {
+    } else if (known.IsNarrow(match.Source) || known.LooksAtKnownField(match)) {
       Refuse(match, "match on a known constructor",
         "Dart knows the constructor here already, so the other cases would be dead code; "
         + "use this match instead of the test in front of it, or match on a new variable, as in var copy := x; match copy");
