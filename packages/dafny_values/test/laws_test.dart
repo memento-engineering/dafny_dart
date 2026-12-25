@@ -14,7 +14,14 @@ final class ValueSource {
     final kind = depth == 0 ? 0 : random.nextInt(5);
     final size = random.nextInt(3);
     return switch (kind) {
-      0 => random.nextBool() ? random.nextInt(2) : 'ab'[random.nextInt(2)],
+      0 => switch (random.nextInt(3)) {
+        0 => random.nextInt(2),
+        1 => 'ab'[random.nextInt(2)],
+        _ => Rational(
+          BigInt.from(random.nextInt(5) - 2),
+          BigInt.from(random.nextInt(4) + 1),
+        ),
+      },
       1 => ValueSeq<Object>([for (var i = 0; i < size; i++) next(depth - 1)]),
       2 => ValueSet<Object>([for (var i = 0; i < size; i++) next(depth - 1)]),
       3 => ValueMap<Object, Object>({
@@ -29,7 +36,8 @@ final class ValueSource {
   }
 
   /// The same value built another way: sets and maps in a new order,
-  /// sequences and strings as slices of longer ones, maps entry by entry.
+  /// sequences and strings as slices of longer ones, maps entry by entry,
+  /// fractions from parts with a common factor.
   Object rebuilt(Object value) {
     switch (value) {
       case ValueSeq<Object?>():
@@ -49,6 +57,10 @@ final class ValueSource {
       case ValueString():
         return ValueString.fromCodePoints([9, ...value.codePoints, 9])
             .sublist(1, value.length + 1);
+      case Rational():
+        final size = random.nextInt(5) + 1;
+        final factor = BigInt.from(random.nextBool() ? size : 0 - size);
+        return Rational(value.numerator * factor, value.denominator * factor);
       default:
         return value;
     }
@@ -72,6 +84,10 @@ String canonical(Object? value) {
       return 'map(${parts.join(',')})';
     case ValueString():
       return 'string(${value.codePoints.join(',')})';
+    case Rational():
+      // Twelfths are whole for the denominators drawn above, reduced or not.
+      final twelfths = value.numerator * BigInt.from(12) ~/ value.denominator;
+      return 'rational($twelfths)';
     case String():
       return "'$value'";
     default:
@@ -97,7 +113,12 @@ void main() {
             fail('${names[i]} == ${names[j]} gave $equal');
           }
           if (!equal) continue;
-          if (i != j && values[i] is! int && values[i] is! String) equalPairs++;
+          if (i != j &&
+              values[i] is! int &&
+              values[i] is! String &&
+              values[i] is! Rational) {
+            equalPairs++;
+          }
           if (values[i].hashCode != values[j].hashCode) {
             fail('${names[i]} has two hash codes');
           }

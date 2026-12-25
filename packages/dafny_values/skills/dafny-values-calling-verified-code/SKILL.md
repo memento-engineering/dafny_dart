@@ -3,8 +3,8 @@ name: dafny-values-calling-verified-code
 description: >-
   Use when writing Dart that calls code generated from Dafny by dafny_dart - any file ending in
   .g.dart whose header says "Translator: dafny_dart", or any API that takes or returns ValueSeq,
-  ValueSet, ValueMap or ValueString. Covers converting collections and text, equality, reading
-  results, and why generated files are never edited.
+  ValueSet, ValueMap, ValueString or Rational. Covers converting collections and text, exact
+  fractions and doubles, equality, reading results, and why generated files are never edited.
 ---
 
 # Calling verified code from Dart
@@ -57,10 +57,11 @@ the package is often enough. Depend on `dafny_values` yourself for anything else
 
 - **Convert once, at the boundary.** Build the value types where your data enters the verified
   code and convert back where it leaves. Each conversion copies.
-- **Put only values inside them.** Numbers, strings, booleans, enums, records, generated classes,
-  `ValueString` and these three types compare by content. A Dart `List`, `Set`, `Map` or an
-  ordinary class inside a `ValueSet` or as a `ValueMap` key compares by identity and silently
-  breaks the equality the proof relies on. Wrap inner lists too: `ValueSeq<ValueSeq<int>>`.
+- **Put only values inside them.** Numbers, `Rational`, strings, booleans, enums, records,
+  generated classes, `ValueString` and these three types compare by content. A Dart `List`, `Set`,
+  `Map` or an ordinary class inside a `ValueSet` or as a `ValueMap` key compares by identity and
+  silently breaks the equality the proof relies on. Wrap inner lists too:
+  `ValueSeq<ValueSeq<int>>`.
 - **Write the type arguments the signature names.** Pass `ValueSeq<Option<int>>` where the
   signature says so, not a `ValueSeq<Some<int>>`. Dart accepts the narrower type statically and
   can then fail at run time.
@@ -81,6 +82,22 @@ scalar values. The translator does not emit such a library yet.
 - **Indexes and lengths count scalar values.** One emoji is one element here and two code units in
   a Dart `String`, so never use an index of the one as an offset into the other.
 - **Compare it with another `ValueString`.** `==` with a `String` is always false.
+
+## Exact fractions
+
+`Rational` is an exact fraction of two `BigInt`s, which is what Dafny's `real` is and a `double` is
+not. The translator still refuses `real`, so no generated signature shows it yet.
+
+- **Do not compute in `double` and convert afterwards.** The rounding has then already happened.
+  Convert each input once, at the boundary, and compute with `Rational`.
+- **`Rational.fromDouble(d)` is exact, so it keeps what the double holds.** `0.1` becomes
+  `3602879701896397/36028797018963968`, not one tenth. Write a decimal as a fraction:
+  `Rational(BigInt.one, BigInt.from(10))`.
+- **Check a double that may not be finite first.** NaN and the infinities throw an
+  `ArgumentError`. Negative zero becomes zero.
+- **Expect `toDouble()` to lose what a double cannot hold.** It rounds once, to the nearest double,
+  with ties to even. A value too large gives an infinity, and one too close to zero gives a zero.
+  Use it for the last step, such as display, and never to compare two fractions.
 
 ## Generated classes
 
