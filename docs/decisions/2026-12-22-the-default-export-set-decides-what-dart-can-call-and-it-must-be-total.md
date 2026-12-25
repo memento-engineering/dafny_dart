@@ -16,7 +16,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-datatype-that-is-only-provided-hides-its-constructors-and-fields
   bead: "dfd-jja"
   legacy-id: null
 ---
