@@ -1,5 +1,6 @@
 // A parameter with a default value becomes an optional parameter in Dart: positional, or named when
-// it is nameonly. The default is a Dart constant. Generated calls pass every argument.
+// it is nameonly. The default is a Dart constant, and an empty collection is one too. Generated calls
+// pass every argument.
 module Defaults {
   newtype Rate = r: int | -100 <= r <= 100
 
@@ -70,5 +71,53 @@ module Defaults {
 
   function Flagged(text: string): Note {
     Note(text, pinned := true)
+  }
+
+  // Empty collections. Each function builds on its default, with the default on the left.
+  type Words = seq<string>
+
+  datatype Box<T> = Box(items: seq<T>)
+
+  datatype Sheet = Sheet(
+    name: string,
+    rows: seq<string> := [],
+    tags: set<string> := {},
+    notes: map<string, Rate> := map[]
+  )
+
+  function Appended(last: string, rest: seq<string> := []): seq<string> {
+    rest + [last]
+  }
+
+  function Tagged(tag: string, others: set<string> := {}): set<string> {
+    others + {tag}
+  }
+
+  function Rated(key: string, rate: Rate, known: map<string, Rate> := map[]): map<string, Rate> {
+    known[key := rate]
+  }
+
+  function Titled(text: string, prefix: string := []): string {
+    prefix + text
+  }
+
+  function Worded(words: Words := []): Words {
+    words
+  }
+
+  function Unpacked(box: Box<string> := Box([])): seq<string> {
+    box.items
+  }
+
+  function Chosen(choice: Option<seq<string>> := Some([])): Option<seq<string>> {
+    choice
+  }
+
+  function Alone(last: string): seq<string> {
+    Appended(last)
+  }
+
+  function Blank(name: string): Sheet {
+    Sheet(name)
   }
 }

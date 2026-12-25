@@ -121,7 +121,7 @@ public sealed class SubsetChecker {
 
       if (isSupported && parameter.DefaultValue is { } value && !Constants.IsConstant(value)) {
         refusals.Add(value.Origin, defaultPhrase(parameter),
-          "it is not a Dart constant: a bool, a string, a bounded newtype's literal, or a constructor call of such values without type parameters");
+          "it is not a Dart constant: a bool, a string, a bounded newtype's literal, an empty collection, or a constructor call of such values, none with a type parameter in its type");
       }
 
       afterDefault |= !parameter.IsNameOnly && parameter.DefaultValue != null;

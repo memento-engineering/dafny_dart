@@ -752,14 +752,19 @@ shapes that Dafny accepts and Dart does not:
 - a string literal,
 - an integer literal of a bounded newtype, written `const N._(5)`,
 - a constructor of an enum, written `.updates`,
+- an empty sequence, set or map whose type, with type synonyms expanded, contains no type parameter,
+  written `const .empty()`; `[]` of type `string` is the empty string literal `''`,
 - a constructor call of another datatype whose arguments are themselves on this list and whose
   type arguments contain no type parameter, written with `const` in front:
-  `const None<Kind>()`, `const Mode(true, .updates)`.
+  `const None<Kind>()`, `const Mode(true, .updates)`. An empty collection inside it has no `const`
+  of its own: `const Box<String>(.empty())`.
 
 Every other default value is refused: a literal of type `int` or `nat`, because a `BigInt` is no
-Dart constant; a literal of type `real`, because a `Rational` is none; a sequence, a set or a map,
-because the runtime collections are none either; a tuple; another parameter; a function call; an
-operator; and a constructor call with a type parameter of the function among its type arguments.
+Dart constant; a literal of type `real`, because a `Rational` is none; a collection with elements,
+because the runtime collections have no constant for one;
+an empty one whose type contains a type parameter, at any depth, because a Dart constant cannot have
+a type parameter among its type arguments; for the same reason a constructor call with a type
+parameter among its type arguments; a tuple; another parameter; a function call; and an operator.
 
 **Calls.** A call lists the compiled arguments in the order of the parameters, also when the Dafny
 names them in another order: `Join(second := "y", first := "x")` is `join('x', 'y')`. An argument
@@ -780,8 +785,9 @@ is `join(x)`.
 
 Cases: every case with `expected.dart`; `strings` has no module; `modules` has two; `imports`,
 `includes`, `arguments`, `named_parameters`, `default_parameters`, `refuse_default_order`,
-`refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`, `refuse_real_default`,
-`refuse_real_field_default`.
+`refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`,
+`refuse_default_type_parameter`, `refuse_default_type_parameter_synonym`,
+`refuse_field_default_type_parameter`, `refuse_real_default`, `refuse_real_field_default`.
 
 ## if, let and the shape of a body
 
@@ -1709,7 +1715,7 @@ with type synonyms expanded, is the enum or the collection type of the value.
 | the value a function returns, after `=>` or `return` | the result type | `Light start() => .red;` |
 | the value of a `final`, or of an accumulator | the type written in front of the name | `final Light first = .red;` |
 | an argument of a function or constructor of the library | the type of the parameter | `Lamp(name, .red, .empty())` |
-| the default value of a parameter | the type of the parameter | `[Kind kind = .updates]` |
+| the default value of a parameter; an empty collection has `const` in front there | the type of the parameter | `[Kind kind = .updates]`, `[ValueSeq<String> rest = const .empty()]` |
 | the right side of `==` or `!=` | the type of the left side | `light == .red` |
 | a pattern of a `switch`: a whole case, one side of `\|\|`, a component of a tuple pattern | the type of the value it is matched against | `.red \|\| .amber => true`, `(.red, .red) => true` |
 | the pattern of a field in an object pattern | the declared type of the field | `Lamp(light: .red)` |
@@ -2130,7 +2136,7 @@ cannot be allowed, that a project file is no input, and that unverified Dart say
 | `loops_accumulator_name` | an accumulator in a library that has a function `acc` |
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |
-| `default_parameters` | default values as optional positional and optional named parameters; every kind of constant; calls that leave arguments to their defaults |
+| `default_parameters` | default values as optional positional and optional named parameters; every kind of constant, empty collections among them, on functions, on fields and inside a constructor call; calls that leave arguments to their defaults |
 | `runtime_export` | the export of the runtime types that public signatures use, through a field and a synonym; a type that only a private function uses |
 | `reals` | `real` as `Rational`: literals, every operator, comparisons, `Floor`, every conversion, a field, a sequence and a synonym; a loop that carries one, and an accumulator over one that stays recursive |
 | `shorthands` | every place where `.red` and `.empty()` are written, and every place where they are not |
@@ -2170,8 +2176,11 @@ cannot be allowed, that a project file is no input, and that unverified Dart say
 | `refuse_type_parameter_name` | a let variable with the name of a type parameter |
 | `refuse_default_order` | a parameter without a default value after one that has a default |
 | `refuse_default_mixed` | a positional default next to a `nameonly` parameter, on either side of it |
-| `refuse_default_constant` | default values that are not Dart constants |
+| `refuse_default_constant` | default values that are not Dart constants, a collection with an element among them |
 | `refuse_field_defaults` | the same three on the fields of constructors |
+| `refuse_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a parameter, at the top, below the top and inside a constructor call |
+| `refuse_default_type_parameter_synonym` | the same with the type parameter behind a type synonym, which is refused as well |
+| `refuse_field_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a field |
 | `refuse_accumulator_name` | a parameter and a `let` variable named `acc` in functions that need an accumulator |
 | `refuse_match_statement_record` | a `switch` statement on a one-constructor datatype without a last case for the rest |
 | `refuse_match_statement_tuple` | the same on a tuple with a string |
@@ -2209,7 +2218,8 @@ nothing but `dart:core`, and its tests pass on the VM, with dart2js and with dar
 | `EuclideanInt.euclideanDiv`, `EuclideanBigInt.euclideanDiv` | Dafny's `/` on `int` and on `BigInt` |
 
 All three collections have `==` and `hashCode` by content, cache their hash, and iterate in
-insertion order. `ValueSeq.+` shares the storage of the sequence it starts from, so a loop that adds to its own last
+insertion order. The three `empty` constructors are `const`, so that an empty collection can be a
+default value; a value made by one keeps no hash, because computing it takes constant time. `ValueSeq.+` shares the storage of the sequence it starts from, so a loop that adds to its own last
 result takes amortised constant time per element; it copies, and is linear in the size of the
 result, when that sequence was already continued by another. `ValueSeq.sublist` is a view and
 copies nothing. Adding a new element with `ValueSet.union`, or a new key with `ValueMap.withEntry`,
@@ -2273,7 +2283,7 @@ refusal until a case covers it.
 - Unnamed constructor fields, ghost constructors, constructors with more than 19 fields, functions
   declared inside a datatype.
 - Module-level constants, subset types other than `nat`, type synonyms with type parameters.
-- A default value of type `int`, `nat` or `real`, a collection or a tuple as a default value.
+- A default value of type `int`, `nat` or `real`, a collection with elements or a tuple as a default value.
 - Nested modules, abstract modules and refinement.
 - Sequence update `s[i := v]` and sequence prefix comparison; the set comparisons `<`, `>=`, `>`
   and `!!`; `m.Values`, `m.Items`, map merge and map subtraction.

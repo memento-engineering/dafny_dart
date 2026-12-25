@@ -60,7 +60,11 @@ public sealed partial class ExpressionEmitter {
     return value;
   }
 
-  /// <summary>The default value of a parameter: a Dart constant, as <see cref="Constants"/> accepts it.</summary>
+  /// <summary>
+  /// The default value of a parameter: a Dart constant, as <see cref="Constants"/> accepts it. A
+  /// constructor call has <c>const</c> in front, an empty collection too; a literal needs none, and an
+  /// empty sequence of type string is one.
+  /// </summary>
   public string Default(Expression expr, Type place) {
     expr = erasure.Strip(expr);
     inConstant = true;
@@ -68,6 +72,7 @@ public sealed partial class ExpressionEmitter {
     inConstant = false;
     // One `const` in front makes everything inside it constant.
     var isCall = TypeFacts.Newtype(expr.Type) != null
+      || (expr is SeqDisplayExpr or SetDisplayExpr or MapDisplayExpr && !TypeFacts.IsString(expr.Type))
       || expr is DatatypeValue { Ctor: { } ctor } && Datatypes.ShapeOf(ctor.EnclosingDatatype!) != DatatypeShape.Enum;
     return isCall ? $"const {value}" : value;
   }
