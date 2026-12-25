@@ -1,4 +1,5 @@
-/// The growing storage that sequences share. Not exported.
+/// The growing storage that sequences share, and through them sets and maps.
+/// Not exported.
 ///
 /// ## Why sharing is safe
 ///
@@ -31,10 +32,14 @@
 /// An addition that is cut short, by a stack overflow for example, leaves
 /// positions that belong to no value.
 ///
-/// `ValueSet` and `ValueMap` do not share storage. Each has a Dart collection of
-/// its own that never changes once the value exists. Sharing there would mean a
-/// hash table that changes in place while the `==` and `hashCode` of elements,
-/// which are foreign code, can run and look into it.
+/// `ValueSet` and `ValueMap` keep their elements, keys and values in sequences,
+/// and so share storage under these rules. They find an element through the trie
+/// in `hash_trie.dart`, whose nodes never change once built: adding makes new
+/// nodes on one path and shares the others. `==` and `hashCode` of elements,
+/// which are foreign code, run only while finished nodes and filled positions
+/// are read, never while a store grows. An addition makes its sequences first,
+/// then the trie and then the value, so one that is cut short has published
+/// nothing.
 library;
 
 /// Elements at consecutive positions, growing at both ends.
