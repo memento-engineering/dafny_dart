@@ -1309,7 +1309,7 @@ that call. A lambda in the body can keep its function recursive; see
 
 Cases: `function_values`, `refuse_lambda`, `refuse_function_result`, `refuse_function_field`,
 `refuse_function_tuple`, `refuse_function_collection`, `refuse_function_type_argument`,
-`refuse_function_reads`, `refuse_function_nameonly`, `refuse_function_match`,
+`refuse_function_reads`, `refuse_function_nameonly`, `refuse_function_match`, `refuse_lambda_parameter_name`,
 `refuse_code_points_char_function_value`.
 
 ## if, let and the shape of a body
@@ -1501,7 +1501,9 @@ dead code to the analyzer, and a `switch` statement no longer counts as complete
 follows what Dart learns and refuses
 
 - a `match` on a value whose constructor Dart knows: a variable after `option.Some?`, a variable
-  inside a case of an outer `match` on it, or a constructor call as in `match Some(x)`;
+  inside a case of an outer `match` on it, a constructor call as in `match Some(x)`, or a call of a
+  lambda where it stands that returns one, as in `match ((x: int) => Some(x))(n)`: a function literal in Dart
+  names no result type, so Dart infers it from what the lambda returns;
 - a discriminator that Dart knows to be true, as the second one in `o.Some? && (b || o.Some?)`;
 - an `==` or `!=` between values of two constructors that Dart knows to be different;
 - a condition that is always the same, in an `if` or in front of `&&`, `||` or `==>`, when it cuts
@@ -1554,9 +1556,8 @@ A function becomes a loop when
 - every recursive call passes the function's own type parameters as its type arguments. For a static
   function of a generic datatype these include the type parameters of the datatype,
 - every recursive call of an instance function of a datatype is on `this`. A loop assigns the parameters,
-  and `this` cannot be assigned. Dafny's verdict does not look at the value a function is called on.
-
-- and no lambda in the body calls the function or mentions a parameter that a recursive call changes. A Dart
+  and `this` cannot be assigned. Dafny's verdict does not look at the value a function is called on, and
+- no lambda in the body calls the function or mentions a parameter that a recursive call changes. A Dart
   closure captures the variable and not its value, so a lambda that is kept would read the value of a later
   step.
 
@@ -3006,7 +3007,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `loops_for_in` | walks over a sequence as for-in loops: a tail call, accumulators, a branch that returns from inside, a second parameter that changes, elements that nothing reads, the sequence in ghost code, a `match` on the element, the test in several spellings, the name `item` in ghost code, public and hidden fields of the element; and one function for each condition that keeps the while form |
 | `loops_for_in_name` | a walk that keeps the while form in a library that has a function `item` |
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
-| `function_values` | generic functions that take a function, as loops; lambdas with an arrow and with a block, one that captures a variable, one bound by a `let`, one called where it stands, and one with a parameter named `num`; named functions as values, a generic one, a method and a static method among them; a function that returns a function and one that takes a function that takes a function; a partial arrow and lambdas with a precondition; what a lambda keeps recursive, and the `let` that gives the loop back |
+| `function_values` | generic functions that take a function, as loops; lambdas with an arrow and with a block, one that captures a variable, one bound by a `let`, one with a block inside a loop with an accumulator, one with two parameters and one with none, one with an inferred type, one called where it stands, and parameters named `num`, `double`, `pragma` and like a function of the library; named functions as values, a generic one, one with a default value, a method and a static method among them, and one bound by a `let`; a function that returns a function and one that takes a function that takes a function; a partial arrow and lambdas with a precondition; what a lambda keeps recursive, also through a quantifier in it, and the `let` that gives the loop back |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |
 | `default_parameters` | default values as optional positional and optional named parameters; every kind of constant, empty collections among them, on functions, on fields and inside a constructor call; calls that leave arguments to their defaults |
 | `runtime_export` | the export of the runtime types that public signatures use, through a field and a synonym; a type that only a private function uses |
@@ -3044,9 +3045,11 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_function_tuple` | a function type as a component of a tuple |
 | `refuse_function_collection` | a function type in a sequence, as a value of a map and in a nested sequence |
 | `refuse_function_type_argument` | a function type as a type argument, written and inferred, of a function and of a datatype |
-| `refuse_function_reads` | the arrow `~>`, and a lambda with a `reads` clause that reads nothing |
+| `refuse_function_reads` | the arrow `~>` in a parameter, a result, a synonym, a `let` variable and a parameter of a lambda, and a lambda with a `reads` clause that reads nothing |
 | `refuse_function_nameonly` | a function with a `nameonly` parameter as a value |
-| `refuse_function_match` | a `match` on a function value |
+| `refuse_function_match` | a `match` on a function value, and a function in a tuple pattern of a `let` |
+| `refuse_lambda_parameter_name` | a parameter of a lambda with the name of a variable in scope, and one whose Dart name another variable has |
+| `refuse_sequence_construction` | `seq(n, f)` |
 | `refuse_code_points_char_function_value` | with `--code-points`, a generic function that holds a sequence of its type parameter as a value at `char` |
 | `refuse_unbounded_quantifier` | a quantifier over an integer range |
 | `refuse_newtype_constraint` | a newtype whose constraint is not a range |
@@ -3117,10 +3120,10 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_match_statement_tuple` | the same on a tuple with a string |
 | `refuse_match_statement_loop` | the same in a loop, on a tuple with a string |
 | `refuse_match_after_test` | a match on a variable after its discriminator |
-| `refuse_match_known_paths` | every other way in which Dart learns a constructor before a match |
+| `refuse_match_known_paths` | every other way in which Dart learns a constructor before a match, a lambda that is called where it stands among them |
 | `refuse_match_after_field_test` | a match on a hidden field after a test or a pattern on it, one with alternatives among them; the same on a hidden field of a hidden field and on one that every constructor has; a match on the owner that tests or binds the field; the same in methods, on a hidden field of `this` |
 | `refuse_known_discriminator` | a discriminator that is always true, on a variable and on a hidden field |
-| `refuse_unrelated_equality` | an equality that is never true, on a variable and on a hidden field |
+| `refuse_unrelated_equality` | an equality that is never true, on a variable, on a hidden field and on what a lambda returns that is called where it stands |
 | `refuse_constant_condition` | an `if` on the discriminator of a one-constructor datatype |
 | `refuse_duplicate_key` | a map display with one key twice |
 | `refuse_bare_constructor_pattern` | a constructor pattern without its arguments |
