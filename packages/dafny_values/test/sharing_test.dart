@@ -520,6 +520,99 @@ void _expectIntact<K>(
   expect(longer[another], 5, reason: reason);
 }
 
+/// The value after [steps] steps from [start], when no step copies the whole.
+///
+/// [start] makes the first value for a loop of the given number of steps. A
+/// loop that takes longer than [allowed] is compared with itself, at
+/// [compareAt] steps, a twentieth of [steps] when not given, and at eight
+/// times as many. The comment above the first loop test gives the reasons.
+T _grownWithoutCopying<T>(
+  T Function(int steps) start,
+  T Function(T value, int i) step, {
+  required int steps,
+  int? compareAt,
+  Duration allowed = const Duration(seconds: 5),
+}) {
+  var value = start(steps);
+  final watch = Stopwatch()..start();
+  for (var i = 1; i <= steps; i++) {
+    value = step(value, i);
+    final look = watch.isRunning && (i % 1000 == 0 || i == steps);
+    if (look && watch.elapsed > allowed) {
+      // Compared once. The loop then goes on with no limit.
+      watch.stop();
+      _expectNoCopying(
+        start,
+        step,
+        compareAt ?? steps ~/ 20,
+        '$i of $steps steps took ${watch.elapsed}',
+      );
+    }
+  }
+  return value;
+}
+
+/// Fails unless eight times [steps] take under 32 times as long as [steps].
+///
+/// The long run goes in eight parts, each directly after a short run, so
+/// that a machine that slows down slows both.
+void _expectNoCopying<T>(
+  T Function(int steps) start,
+  T Function(T value, int i) step,
+  int steps,
+  String reason,
+) {
+  const limit = Duration(seconds: 15);
+  const least = Duration(milliseconds: 1);
+  final whole = Stopwatch()..start();
+  final tries = <String>[];
+
+  // Takes a run from its step [from] to its step [to], timed by [watch], and
+  // gives its value and the step reached. It ends early when the comparison
+  // is out of time, or when [watch] is at [most].
+  (T, int) run(T value, int from, int to, Stopwatch watch, [Duration? most]) {
+    var i = from;
+    watch.start();
+    while (i < to) {
+      value = step(value, ++i);
+      if (i % 100 != 0 && i != to) continue;
+      if (whole.elapsed >= limit) break;
+      if (most != null && watch.elapsed >= most) break;
+    }
+    watch.stop();
+    return (value, i);
+  }
+
+  Never stop(String why) => fail(
+    '$reason, and it could not be shown not to copy: $why '
+    '(${tries.join('; ')})',
+  );
+
+  for (var n = 1; n <= 3; n++) {
+    final short = Stopwatch();
+    final long = Stopwatch();
+    var value = start(steps * 8);
+    var reached = 0;
+    var part = 0;
+    var mean = least;
+    bool over() => whole.elapsed >= limit || long.elapsed >= mean * 32;
+    do {
+      part++;
+      run(start(steps), 0, steps, short);
+      mean = short.elapsed ~/ part;
+      if (mean < least) mean = least;
+      (value, reached) = run(value, reached, steps * part, long, mean * 32);
+    } while (part < 8 && !over());
+    if (!over()) return;
+    tries.add(
+      'try $n: $part short runs of $steps steps, $mean on average, and '
+      '$reached of ${steps * 8} steps of the long run in ${long.elapsed}',
+    );
+    if (whole.elapsed >= limit) stop('the comparison used up its 15 seconds');
+  }
+  stop('each long run took 32 times the mean of its short runs');
+}
+
 void main() {
   test('no value ever changes, whatever is built from it', () {
     var values = 0;
@@ -758,22 +851,57 @@ void main() {
     }
   });
 
-  // The cost the README states. A sequence that copied on each step would
-  // move twenty thousand million elements here, which takes minutes. The loop
-  // stops as soon as it is over its time, so that such a fault fails fast.
+  // The cost the README states: a loop that grows a value, or takes it apart,
+  // does not copy the whole at each step. Each of these five loops has five
+  // seconds, far more than it needs on a machine with nothing else to do.
+  //
+  // There are two checks, because neither will do alone. The time alone fails
+  // a correct loop on a busy machine. The ratio alone fails a fast loop, which
+  // one pause of the scheduler can outlast. So a loop over its time is compared
+  // with itself: eight times the steps take about eight times as long without
+  // copying, and about sixty-four times with it. It fails at 32 times.
+  //
+  // Short runs and parts of the long run take turns, because a machine that
+  // slows down after the short runs would make a correct loop look like one
+  // that copies.
+  //
+  // The comparison has a limit of its own, 15 seconds, because a mutant that
+  // times out fails the mutation test: a loop that copies must fail before
+  // that.
+  //
+  // Measured on 2026-12-25 on one core, as the time of a long run over the mean
+  // of its short runs. First on a quiet machine, where nothing else used the
+  // core or its hyperthread for more than 3% of the time, and then with three
+  // busy processes per core:
+  //
+  //   steps               loop                  quiet          busy
+  //   10,000 and 80,000   append and prepend    6.2 to 10.6    6.3 to 9.3
+  //                       append to a string    2.9 to 13.4    3.4 to 63.6
+  //                       take a string apart   2.0 to 10.5    0.8 to 22.2
+  //   5,000 and 40,000    add to a map          5.4 to 17.6    10.3 to 18.9
+  //                       add to a set          4.8 to 13.6    8.4 to 14.7
+  //
+  // The 63.6 is one long run of a loop whose short run takes 1 to 2 ms. The
+  // next long run of the same loop took 12.1 times, and one is enough to pass.
+  //
+  // With a list that is copied at each step, every long run was stopped at 32
+  // times, after this many of its steps:
+  //
+  //   80,000 steps: 30,300 to 33,700 quiet, 29,300 to 30,100 busy
+  //   40,000 steps: 19,500 to 20,400 quiet, 19,500 to 21,100 busy
+  //
+  // Bound to no core, beside the whole suite, the map and the set took 6.4 to
+  // 23.9 times at 5,000 and 40,000 steps.
   test('a loop that appends, or prepends, does not copy each time', () {
     const steps = 200000;
-    const allowed = Duration(seconds: 5);
-    final watch = Stopwatch()..start();
-    var appended = ValueSeq<int>([0]);
-    var prepended = ValueSeq<int>([0]);
-    for (var i = 1; i <= steps; i++) {
-      appended = appended + ValueSeq<int>([i]);
-      prepended = ValueSeq<int>([i]) + prepended;
-      if (i % 1000 == 0 && watch.elapsed > allowed) {
-        fail('$i of $steps steps took ${watch.elapsed}');
-      }
-    }
+    final (:appended, :prepended) = _grownWithoutCopying(
+      (_) => (appended: ValueSeq<int>([0]), prepended: ValueSeq<int>([0])),
+      (value, i) => (
+        appended: value.appended + ValueSeq<int>([i]),
+        prepended: ValueSeq<int>([i]) + value.prepended,
+      ),
+      steps: steps,
+    );
     expect(appended.length, steps + 1);
     expect(appended.last, steps);
     expect(prepended.first, steps);
@@ -782,15 +910,11 @@ void main() {
 
   test('a loop that appends to a string does not copy each time', () {
     const steps = 200000;
-    const allowed = Duration(seconds: 5);
-    final watch = Stopwatch()..start();
-    var text = ValueString.empty();
-    for (var i = 1; i <= steps; i++) {
-      text = text + ValueString('x');
-      if (i % 1000 == 0 && watch.elapsed > allowed) {
-        fail('$i of $steps steps took ${watch.elapsed}');
-      }
-    }
+    final text = _grownWithoutCopying(
+      (_) => ValueString.empty(),
+      (text, i) => text + ValueString('x'),
+      steps: steps,
+    );
     expect(text.length, steps);
     expect(text[0], 0x78);
     expect(text[steps - 1], 0x78);
@@ -798,29 +922,21 @@ void main() {
 
   test('a loop that takes a string apart does not copy each time', () {
     const steps = 200000;
-    const allowed = Duration(seconds: 5);
-    var rest = ValueString('x' * steps + 'y');
-    final watch = Stopwatch()..start();
-    for (var i = 1; i <= steps; i++) {
-      rest = rest.sublist(1);
-      if (i % 100 == 0 && watch.elapsed > allowed) {
-        fail('$i of $steps steps took ${watch.elapsed}');
-      }
-    }
+    final rest = _grownWithoutCopying(
+      (steps) => ValueString('x' * steps + 'y'),
+      (rest, i) => rest.sublist(1),
+      steps: steps,
+    );
     expect(rest, ValueString('y'));
   });
 
   test('a loop that adds entries to a map does not copy each time', () {
     const steps = 100000;
-    const allowed = Duration(seconds: 5);
-    final watch = Stopwatch()..start();
-    var map = ValueMap<int, int>.empty();
-    for (var i = 1; i <= steps; i++) {
-      map = map.withEntry(i, i);
-      if (i % 1000 == 0 && watch.elapsed > allowed) {
-        fail('$i of $steps steps took ${watch.elapsed}');
-      }
-    }
+    final map = _grownWithoutCopying(
+      (_) => ValueMap<int, int>.empty(),
+      (map, i) => map.withEntry(i, i),
+      steps: steps,
+    );
     expect(map.length, steps);
     expect(map.keys.first, 1);
     expect(map.keys.last, steps);
@@ -830,20 +946,50 @@ void main() {
 
   test('a loop that adds elements to a set does not copy each time', () {
     const steps = 100000;
-    const allowed = Duration(seconds: 5);
-    final watch = Stopwatch()..start();
-    var set = ValueSet<int>.empty();
-    for (var i = 1; i <= steps; i++) {
-      set = set.union(ValueSet<int>([i]));
-      if (i % 1000 == 0 && watch.elapsed > allowed) {
-        fail('$i of $steps steps took ${watch.elapsed}');
-      }
-    }
+    final set = _grownWithoutCopying(
+      (_) => ValueSet<int>.empty(),
+      (set, i) => set.union(ValueSet<int>([i])),
+      steps: steps,
+    );
     expect(set.length, steps);
     expect(set.first, 1);
     expect(set.last, steps);
     expect(set.contains(steps ~/ 2), isTrue);
     expect(set.contains(steps + 1), isFalse);
+  });
+
+  test('the check for copying fails a loop that copies each time', () {
+    expect(
+      () => _grownWithoutCopying(
+        (_) => <int>[],
+        (list, i) => [...list, i],
+        steps: 40000,
+        compareAt: 4000,
+        allowed: Duration.zero,
+      ),
+      throwsA(
+        isA<TestFailure>().having(
+          (f) => f.message,
+          'message',
+          contains('short runs'),
+        ),
+      ),
+    );
+  });
+
+  test('the check for copying passes a slow loop that does not copy', () {
+    const steps = 100000;
+    final map = _grownWithoutCopying(
+      (_) => ValueMap<int, int>.empty(),
+      (map, i) => map.withEntry(i, i),
+      steps: steps,
+      compareAt: 10000,
+      allowed: Duration.zero,
+    );
+    expect(map.length, steps);
+    expect(map.keys.first, 1);
+    expect(map.keys.last, steps);
+    expect(map[steps ~/ 2], steps ~/ 2);
   });
 
   test(
