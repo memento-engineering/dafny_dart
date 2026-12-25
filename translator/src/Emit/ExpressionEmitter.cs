@@ -12,18 +12,21 @@ public sealed partial class ExpressionEmitter {
   private readonly TypeEmitter types;
   private readonly Erasure erasure;
   private readonly LocalScope scope;
+  private readonly Walk? walk;
   private bool inFull;
   private bool inConstant;
 
   /// <summary>
   /// Creates the emitter for the body that <paramref name="erasure"/> was made for. Whoever writes a
-  /// block around an expression adds the variables of that block to <paramref name="scope"/>.
+  /// block around an expression adds the variables of that block to <paramref name="scope"/>. In a
+  /// <paramref name="walk"/> the first element of the sequence is the loop variable.
   /// </summary>
-  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure, LocalScope scope) {
+  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure, LocalScope scope, Walk? walk = null) {
     this.names = names;
     this.types = types;
     this.erasure = erasure;
     this.scope = scope;
+    this.walk = walk;
   }
 
   /// <summary>The Dart whose value is the value of the Dafny expression, in the Dart type of its type.</summary>
@@ -101,8 +104,8 @@ public sealed partial class ExpressionEmitter {
         return Discriminator(select, negated: true);
       case BinaryExpr { ResolvedOp: ResolvedOp.NotInSeq or ResolvedOp.NotInSet or ResolvedOp.NotInMap } membership:
         return Contains(membership);
-      case BinaryExpr comparison when EmptinessTest(comparison) is { } test:
-        return test.Collection.Dot(test.IsEmpty ? "isNotEmpty" : "isEmpty");
+      case BinaryExpr comparison when EmptinessTest.Of(comparison, erasure) is { } test:
+        return Value(test.Collection).Dot(test.IsEmpty ? "isNotEmpty" : "isEmpty");
       default:
         return DartExpr.Unary("!", Value(expr));
     }

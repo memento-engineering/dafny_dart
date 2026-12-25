@@ -111,12 +111,10 @@ sealed class const Result<T>() {
   static (Result<T>, U) of<T, U>(T value, U note) => (Ok<T>(value), note);
 
   static Result<T> last<T>(ValueSeq<Result<T>> results, Result<T> last) {
-    while (true) {
-      if (results.isEmpty) {
-        return last;
-      }
-      (results, last) = (results.sublist(1), results[0]);
+    for (final item in results) {
+      last = item;
     }
+    return last;
   }
 
   /// Recursive: a large input can overflow the stack.
@@ -244,12 +242,63 @@ final class const Meter(final BigInt acc) {
 
   BigInt sum(ValueSeq<BigInt> values) {
     BigInt acc = BigInt.zero;
-    while (true) {
-      if (values.isEmpty) {
-        return acc + this.acc;
+    for (final item in values) {
+      acc += item;
+    }
+    return acc + this.acc;
+  }
+}
+
+final class const Tag(final String item, final String mark) {
+  @override
+  bool operator ==(Object other) =>
+      other is Tag && other.item == item && other.mark == mark;
+
+  @override
+  int get hashCode => Object.hash(Tag, item, mark);
+
+  @override
+  String toString() => 'Tag($item, $mark)';
+
+  bool within(ValueSeq<String> names) {
+    for (final item in names) {
+      if (item == this.item) {
+        return true;
       }
-      acc += values[0];
-      values = values.sublist(1);
+    }
+    return item == '';
+  }
+
+  String closing(ValueSeq<String> names) {
+    for (final item in names) {
+      if (item == this.mark) {
+        return this.item;
+      }
+    }
+    final String mark = this.mark + '.';
+    return mark;
+  }
+}
+
+final class const Bag<item>(final BigInt size) {
+  @override
+  bool operator ==(Object other) => other is Bag<Object?> && other.size == size;
+
+  @override
+  int get hashCode => Object.hash(Bag, size);
+
+  @override
+  String toString() => 'Bag($size)';
+
+  bool fits(ValueSeq<ValueSeq<item>> rows) {
+    while (true) {
+      if (rows.isEmpty) {
+        return true;
+      }
+      if (BigInt.from(rows[0].length) > size) {
+        return false;
+      }
+      rows = rows.sublist(1);
     }
   }
 }

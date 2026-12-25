@@ -208,6 +208,9 @@ ValueSeq<String> firstRow(ValueSeq<ValueSeq<String>> rows_) =>
 The accumulator that the translator adds to a loop counts as a variable of its function with the
 name `acc`, under this rule and the next two; see [The accumulator](#the-accumulator).
 
+The variable `item` of a loop that walks a sequence is a fixed name too. A clash with it changes the
+form of the loop and refuses nothing; see [A walk over a sequence](#a-walk-over-a-sequence).
+
 **The mapping must be injective.** After these rules, two different declarations of the library with
 the same Dart name are refused, and so are two different variables of one function with the same
 Dart name. A variable with the name of a type parameter of its function is refused as well: it would
@@ -791,7 +794,8 @@ String valueOr(Result<String> result) => result.getOr('none');
   name is in scope. In scope means in scope in Dart, where a variable is in scope in its whole block, also
   in front of its declaration and in its own value: hence `this.name == ''` in `tagged`. The variable of a
   quantifier or a set comprehension counts inside it, a pattern variable in its case, and the
-  accumulator of a loop in the whole function. Everywhere else a `this.` would be noise, which the
+  accumulator of a loop in the whole function. The variable `item` of a for-in loop counts inside the
+  loop, and a variable of the branch that follows the loop counts in the loop too. Everywhere else a `this.` would be noise, which the
   analyzer reports.
 - **Calls.** An instance function is called on its value, `e.f(x)`, and on `this` as `f(x)` or
   `this.f(x)`. A static function is always called on its class, `D.f(x)`: also inside `D`, and where the
@@ -1239,7 +1243,9 @@ follows what Dart learns and refuses
 Dart learns from a discriminator through `if`, `&&`, `||`, `==>`, `!`, the conditions of a
 comprehension and a `var` that holds the test. A failed test teaches it nothing, so
 `if o.None? then ... else match o ...` is accepted. In a loop the same rules hold within one step;
-a tail call ends the step.
+a tail call ends the step. These rules refuse nothing about `s[0]` in a loop: where they would apply
+to the loop variable `item`, the loop keeps the while form; see
+[A walk over a sequence](#a-walk-over-a-sequence).
 
 A hidden field of a variable counts like the variable, and so does a hidden field of that field: Dart
 gives a private final field the type that a test found, and never a public one. So after
@@ -1311,29 +1317,25 @@ Option<ValueMap<String, Small>> number(
   Small next,
   ValueMap<String, Small> numbers,
 ) {
-  while (true) {
-    if (names.isEmpty) {
-      return Some<ValueMap<String, Small>>(numbers);
-    }
-    final String name = names[0];
+  for (final item in names) {
+    final String name = item;
     if (numbers.containsKey(name) || next == 1_000_000) {
       return const None<ValueMap<String, Small>>();
     }
-    (names, next, numbers) = (
-      names.sublist(1),
-      Small._(next + 1),
-      numbers.withEntry(name, next),
-    );
+    (next, numbers) = (Small._(next + 1), numbers.withEntry(name, next));
   }
+  return Some<ValueMap<String, Small>>(numbers);
 }
 ```
 
-- **The body** of the function is `while (true) { ... }` and nothing else, apart from the
-  accumulator in front of it when there is one. Inside the loop the Dafny body is translated in
-  statement position, as [if, let and the shape of a body](#if-let-and-the-shape-of-a-body)
-  describes. A tail call needs statements, so an `if` or a `match` that leads to one is a
-  statement. A branch without a call is `return e;`. A `final` is declared inside the loop, once
-  for each step.
+- **The body** of the function is `while (true) { ... }`, unless the loop is a
+  [walk over a sequence](#a-walk-over-a-sequence). A walk, such as the one above, is a for-in loop
+  over the sequence and then the `return` of the empty branch. In both forms there is nothing else,
+  apart from the accumulator in front of the loop when there is one. Inside the loop the Dafny body,
+  or in a walk the branch for one element, is translated in statement position, as
+  [if, let and the shape of a body](#if-let-and-the-shape-of-a-body) describes. A tail call needs
+  statements, so an `if` or a `match` that leads to one is a statement. A branch without a call is
+  `return e;`. A `final` is declared inside the loop, once for each step.
 - **A tail call** becomes an assignment to the parameters, the new values in the order of the
   parameters. With one parameter to change it is `p = e;`. With several it is one assignment of a
   record, `(p, q) = (e1, e2);`. Dart computes the whole right side before it assigns anything, so
@@ -1362,24 +1364,22 @@ function AfterDashes(names: seq<string>, found: string): string {
 
 ```dart
 String afterDashes(ValueSeq<String> names, String found) {
-  while (true) {
-    if (names.isEmpty) {
-      return found;
-    }
-    if (names[0] == '--') {
-      (names, found) = (names.sublist(1), '');
+  for (final item in names) {
+    if (item == '--') {
+      found = '';
       continue;
     }
     if (found == '') {
-      (names, found) = (names.sublist(1), names[0]);
+      found = item;
       continue;
     }
-    names = names.sublist(1);
   }
+  return found;
 }
 ```
 
 A `match` with a tail call in a case is a `switch` statement, under the rules of [match](#match).
+This loop is no walk over a sequence, so it has the while form.
 
 ```dart
 T bottom<T>(Stack<T> stack, T fallback) {
@@ -1394,6 +1394,117 @@ T bottom<T>(Stack<T> stack, T fallback) {
   }
 }
 ```
+
+### A walk over a sequence
+
+A loop that does nothing with a sequence but read its first element and pass on the rest is
+written as a for-in loop.
+
+```dafny
+predicate Has(names: seq<string>, wanted: string) {
+  if |names| == 0 then false
+  else if names[0] == wanted then true
+  else Has(names[1..], wanted)
+}
+
+function HowMany<T>(values: seq<T>): nat {
+  if |values| == 0 then 0 else 1 + HowMany(values[1..])
+}
+```
+
+```dart
+bool has(ValueSeq<String> names, String wanted) {
+  for (final item in names) {
+    if (item == wanted) {
+      return true;
+    }
+  }
+  return false;
+}
+
+BigInt howMany<T>(ValueSeq<T> values) {
+  BigInt acc = BigInt.zero;
+  for (final _ in values) {
+    acc += BigInt.one;
+  }
+  return acc;
+}
+```
+
+A loop is a walk over the parameter `s` when all of these hold:
+
+- `s` is a compiled parameter of a sequence type, and not a string.
+- The body is an `if` whose test is that `s` is empty or is not empty.
+  The test is one the translator writes as `isEmpty` or `isNotEmpty`: a comparison of `|s|` with
+  0 or 1, or the negation of one.
+- The empty branch has no recursive call and does not mention `s`.
+- The other branch uses `s` only as its first element or to pass on the rest in a recursive call.
+  The first element is `s[0]`, the rest is `s[1..]`, and every recursive call passes the rest for
+  `s`. The branch need not read `s[0]`.
+- No compiled variable has the Dart name `item`, not even one that nothing reads.
+  A compiled variable is a parameter or the variable of a `let`, a pattern, a quantifier or a
+  comprehension. It counts also when the loop variable would be `_`.
+- No type parameter of the function, or of the datatype it is declared in, and no top-level declaration
+  has the Dart name `item`. A field or a method of `this` with the name does not matter: the loop reads
+  it as `this.item`.
+- The analyzer has nothing to report once the first element is the variable `item`.
+  The rules of [What Dart knows already](#what-dart-knows-already) decide this, read as if `s[0]`
+  were a variable. A hidden field of `s[0]` counts then too, and a public one does not.
+
+Only compiled code counts.
+A ghost variable, a `var` that is dropped because only the proof uses it, an erased proof step and
+the argument for a ghost parameter have no effect on the form, whatever they say about `s`.
+
+Every other loop keeps the while form.
+
+In the for-in loop, `s[0]` is written `item`. `s` is not assigned; the other parameters are, as in
+any loop. The loop variable is `_` when no compiled code of the step reads `s[0]`, because the
+analyzer reports a variable that nothing uses.
+
+The last condition is there because Dart learns the constructor of a variable from a test, and
+never that of `options[0]`. With `item`, the `None()` case below would be dead code:
+
+```dafny
+function HeadText(options: seq<Option<string>>): string {
+  if |options| == 0 then ""
+  else if options[0].Some? then
+    (match options[0]
+     case None => ""
+     case Some(text) => text)
+  else HeadText(options[1..])
+}
+```
+
+```dart
+String headText(ValueSeq<Option<String>> options) {
+  while (true) {
+    if (options.isEmpty) {
+      return '';
+    }
+    if (options[0] is Some<String>) {
+      return switch (options[0]) {
+        None() => '',
+        Some(value: final text) => text,
+      };
+    }
+    options = options.sublist(1);
+  }
+}
+```
+
+A clash with `item` keeps the while form and is never a refusal.
+The while form is correct Dart and has no such variable, so there is nothing to rename. The name is
+fixed, as `acc` is: making `value` from `values` would be a guess at English.
+
+Why the result is the same:
+
+- The for-in loop visits the same elements in the same order as the while form.
+  The while form reads each of them as `s[0]`.
+- A branch without a call returns from inside the loop, in both forms.
+- The empty branch runs after the last element, with the parameters as the last step left them.
+  The while form computes it at the same point, when `s` is empty.
+- No inner variable can hide `item`.
+  That is what the conditions on the name are for.
 
 ### Accumulators
 
@@ -1424,17 +1535,13 @@ function From(edges: seq<Edge>, source: string): seq<Edge> {
 ```dart
 ValueSeq<Edge> from(ValueSeq<Edge> edges, String source) {
   ValueSeq<Edge> acc = .empty();
-  while (true) {
-    if (edges.isEmpty) {
-      return acc;
-    }
-    if (edges[0].source == source) {
-      acc += ValueSeq<Edge>([edges[0]]);
-      edges = edges.sublist(1);
+  for (final item in edges) {
+    if (item.source == source) {
+      acc += ValueSeq<Edge>([item]);
       continue;
     }
-    edges = edges.sublist(1);
   }
+  return acc;
 }
 ```
 
@@ -1445,6 +1552,8 @@ ValueSeq<Edge> from(ValueSeq<Edge> edges, String source) {
 - A branch `B` that is the literal the accumulator starts from returns the accumulator alone:
   `return acc;` for `0` under `+`, for `1` under `*`, for `[]` and for `""`. Under `-` the return
   is always `return B - acc;`.
+- In a walk, the `return` for `B` stands after the for-in loop when `B` is the empty branch, as
+  above. For any other `B` it stands inside the loop.
 - For sequences and strings the two forms keep the order of the elements: with the call on the
   right the accumulator grows at its end, and with the call on the left it grows at its start.
 - A function may have the call on the left of `+` or `*` in one branch and on the right in
@@ -1518,26 +1627,23 @@ bool chained(
   ValueSet<String> previous,
   bool holds,
 ) {
-  while (true) {
-    if (groups.isEmpty) {
-      return holds;
-    }
-    (groups, previous, holds) = (
-      groups.sublist(1),
-      groups[0],
-      holds && groups[0].any((name) => previous.contains(name)),
+  for (final item in groups) {
+    (previous, holds) = (
+      item,
+      holds && item.any((name) => previous.contains(name)),
     );
   }
+  return holds;
 }
 ```
 
-Why loops with reassigned parameters: it is the form a Dart author writes for a tail call, it
-needs no names beyond the function's own, and the record assignment states in one line that the
-new values belong together.
+Why loops with reassigned parameters, where a loop is no walk over a sequence: it is the form a
+Dart author writes for a tail call, it needs no names beyond the function's own, and the record
+assignment states in one line that the new values belong together.
 
 Cases: `loops`, `loops_accumulators`, `loops_concat`, `loops_closures`, `loops_accumulator_name`,
-`recursion_kept`, `datatype_recursive`, `datatype_methods`, `modules`, `named_parameters`, `shorthands`,
-`refuse_accumulator_name`.
+`loops_for_in`, `loops_for_in_name`, `recursion_kept`, `datatype_recursive`, `datatype_methods`,
+`modules`, `named_parameters`, `shorthands`, `refuse_accumulator_name`.
 
 ## Booleans and equality
 
@@ -2257,7 +2363,7 @@ must write those as the cases have them.
 - **Enums.** An enum with a doc comment on any value, or with methods, has one value per line. With methods
   a `;` follows the last value. `dart format` lays
   out the others.
-- **Braces.** Every `if` statement and every `while (true)` has braces.
+- **Braces.** Every `if` statement, every `while (true)` and every for-in loop has braces.
 - **Bodies.** `=>` or a block as [if, let and the shape of a body](#if-let-and-the-shape-of-a-body)
   says.
 - **Strings.** Single quotes.
@@ -2277,7 +2383,7 @@ comparisons `<`, `<=`, `>`, `>=`, `is` and `is!`; `==` and `!=`; `&&`; `||`; and
   is in the tightest group: `(i + BigInt.one).toInt()`, `!(a || b)`.
 - A conditional is parenthesized as an operand, as a condition and as a `then` branch. It is not
   parenthesized as an `else` branch, an argument or an element, nor as the right side of an
-  assignment: `acc += take ? values[0] : BigInt.zero;`.
+  assignment: `acc += take ? item : BigInt.zero;`.
 - Between commas, an item with a `<` outside all brackets is parenthesized when a later item has a
   `>` in front of a parenthesis: `both((a < b), c > (a + b) * c)`. Dart would read `a < b, c > (` as
   the start of a generic call. This holds for arguments, elements, record components and map
@@ -2443,7 +2549,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `datatype_record` | one constructor as a final class named after the type; fields, construction, nested pattern, equality |
 | `datatype_sealed` | several constructors as a sealed class, with and without a body; nullary subclasses; a field every constructor has; discriminators and their negation |
 | `datatype_generic` | generic datatypes and functions; explicit type arguments; `const` on closed nullary constructors; nested patterns |
-| `datatype_methods` | functions declared in a datatype as methods of an enum, a final class and a sealed class; `match this`; `this.` in front of a member with the name of a parameter, a let variable, a closure's variable or the accumulator; static functions, also of a generic datatype; loops on `this`, and recursion on another value or at other type arguments; a private method; public methods on datatypes that are only provided; the export of a type that a public method uses, and none of one that a private method uses; a field with the name of a function, in a datatype without functions |
+| `datatype_methods` | functions declared in a datatype as methods of an enum, a final class and a sealed class; `match this`; `this.` in front of a member with the name of a parameter, a let variable, a closure's variable or the accumulator; static functions, also of a generic datatype; loops on `this`, a for-in loop next to a field and a type parameter named `item` among them, and recursion on another value or at other type arguments; a private method; public methods on datatypes that are only provided; the export of a type that a public method uses, and none of one that a private method uses; a field with the name of a function, in a datatype without functions |
 | `datatype_recursive` | recursive datatypes and functions; nested patterns; a pattern variable that would hide a function; a loop with an accumulator in a `switch` statement; recursion that stays, with its note; the export of `ValueSeq` |
 | `match_patterns` | literal, wildcard, binder, alternative, tuple and nested patterns; unused binders left out |
 | `booleans` | `&&`, `\|\|`, `!`, `==>`, `<==`, `<==>`; short-circuit order; negation of a length test |
@@ -2493,6 +2599,8 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `loops_nested` | loops around every nesting of `let`, `if` and `match`; tail calls that leave arguments to their defaults |
 | `defaults_code_points` | with `--code-points`: the kinds of constant that stay default values, empty collections of strings among them |
 | `loops_accumulator_name` | an accumulator in a library that has a function `acc` |
+| `loops_for_in` | walks over a sequence as for-in loops: a tail call, accumulators, a branch that returns from inside, a second parameter that changes, elements that nothing reads, the sequence in ghost code, a `match` on the element, the test in several spellings, the name `item` in ghost code, public and hidden fields of the element; and one function for each condition that keeps the while form |
+| `loops_for_in_name` | a walk that keeps the while form in a library that has a function `item` |
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |
 | `default_parameters` | default values as optional positional and optional named parameters; every kind of constant, empty collections among them, on functions, on fields and inside a constructor call; calls that leave arguments to their defaults |

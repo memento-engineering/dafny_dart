@@ -22,7 +22,7 @@ public sealed class LibraryEmitter {
 
   /// <summary>Returns the text of the library.</summary>
   public string Emit() {
-    var functions = new FunctionEmitter(names, types, docs);
+    var functions = new FunctionEmitter(program, names, types, docs);
     var datatypes = new DatatypeEmitter(names, types, docs, functions);
     var newtypes = new NewtypeEmitter(names, types, docs);
     var declarations = program.Declarations.SelectMany<Declaration, string>(declaration => declaration switch {

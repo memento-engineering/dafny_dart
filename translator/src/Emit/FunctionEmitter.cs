@@ -4,15 +4,18 @@ namespace DafnyDart.Emit;
 
 /// <summary>
 /// Writes a function: its signature, and its body either as one expression or as a block of finals,
-/// early returns and switch statements, which a tail-recursive function repeats in a loop.
+/// early returns and switch statements. A tail-recursive function repeats that block in a loop, or, when
+/// it walks a sequence, runs one branch for each element and the other one after the last.
 /// </summary>
 public sealed class FunctionEmitter {
+  private readonly CompiledProgram program;
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly DocComments docs;
 
   /// <summary>Creates the emitter for one library.</summary>
-  public FunctionEmitter(NameTable names, TypeEmitter types, DocComments docs) {
+  public FunctionEmitter(CompiledProgram program, NameTable names, TypeEmitter types, DocComments docs) {
+    this.program = program;
     this.names = names;
     this.types = types;
     this.docs = docs;
@@ -23,7 +26,7 @@ public sealed class FunctionEmitter {
   /// is static when the Dafny says so.
   /// </summary>
   public string Emit(Function function) {
-    var body = new Body(names, types, function);
+    var body = new Body(program, names, types, function);
     var parameters = new ParameterEmitter(names, types)
       .List(function.Ins.Where(p => !p.IsGhost), p => ("", $"{types.Written(p.Type)} {names.Local(p)}"));
     var modifier = Members.IsStatic(function) ? "static " : "";
@@ -43,14 +46,16 @@ public sealed class FunctionEmitter {
     private readonly Function function;
     private readonly Erasure erasure;
     private readonly LocalScope scope = new();
+    private readonly Walk? walk;
     private readonly ExpressionEmitter expressions;
 
-    public Body(NameTable names, TypeEmitter types, Function function) {
+    public Body(CompiledProgram program, NameTable names, TypeEmitter types, Function function) {
       this.names = names;
       this.types = types;
       this.function = function;
       erasure = new Erasure(function);
-      expressions = new ExpressionEmitter(names, types, erasure, scope);
+      walk = erasure.Loop is { } loop ? Walk.Of(loop, erasure, program, names) : null;
+      expressions = new ExpressionEmitter(names, types, erasure, scope, walk);
     }
 
     public bool IsRecursive => erasure.IsRecursive;
@@ -64,10 +69,19 @@ public sealed class FunctionEmitter {
 
     private string Whole() {
       var body = function.Body!;
-      return erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Block(body, isLast: true)}}}\n}}"
+      return walk != null ? $"{{\n{Accumulator()}{ForIn(walk)}}}"
+        : erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Block(body, isLast: true)}}}\n}}"
         : erasure.NeedsStatements(body) ? $"{{\n{Block(body, isLast: true)}}}"
         : $"=> {expressions.Value(body, function.ResultType).Text};";
     }
+
+    // What follows the loop stands in the block of the function, so in Dart its variables are in scope in
+    // the loop too. The loop variable is in scope only in the loop.
+    private string ForIn(Walk walk) => scope.With(DeclaredIn(walk.AtEnd), () => {
+      var variable = walk.ReadsElement ? Walk.Element : "_";
+      var step = scope.With([variable], () => Block(walk.Step, isLast: true));
+      return $"for (final {variable} in {names.Local(walk.Over)}) {{\n{step}}}\n{Statements(walk.AtEnd, isLast: false)}";
+    });
 
     // The statements of a Dart block of their own.
     private string Block(Expression expr, bool isLast) => scope.With(DeclaredIn(expr), () => Statements(expr, isLast));
@@ -114,10 +128,11 @@ public sealed class FunctionEmitter {
       }
     }
 
-    // One assignment for all parameters: Dart computes every new value before it assigns the first.
+    // One assignment for all parameters: Dart computes every new value before it assigns the first. The
+    // sequence of a walk is not assigned, because the for-in loop moves on by itself.
     private string NextStep(FunctionCallExpr call) {
       var changed = function.Ins.Zip(call.Args)
-        .Where(pair => !pair.First.IsGhost
+        .Where(pair => !pair.First.IsGhost && pair.First != walk?.Over
           && !(erasure.Strip(pair.Second) is IdentifierExpr id && id.Var == pair.First))
         .Select(pair => (Name: names.Local(pair.First), Value: expressions.NewValue(pair.Second)))
         .ToList();

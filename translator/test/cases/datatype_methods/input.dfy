@@ -113,6 +113,39 @@ module Methods {
     }
   }
 
+  // A for-in loop has a variable `item`, which is in scope inside the loop and not after it.
+  datatype Tag = Tag(item: string, mark: string) {
+    predicate Within(names: seq<string>)
+      decreases |names|
+    {
+      if |names| == 0 then item == ""
+      else if names[0] == item then true
+      else Within(names[1..])
+    }
+
+    // The variable of the last branch is in scope in the loop in front of it too.
+    function Closing(names: seq<string>): string
+      decreases |names|
+    {
+      if |names| == 0 then
+        var mark := mark + ".";
+        mark
+      else if names[0] == mark then item
+      else Closing(names[1..])
+    }
+  }
+
+  // The loop variable would hide the type parameter, so the loop keeps the while form.
+  datatype Bag<item> = Bag(size: int) {
+    predicate Fits(rows: seq<seq<item>>)
+      decreases |rows|
+    {
+      if |rows| == 0 then true
+      else if |rows[0]| > size then false
+      else Fits(rows[1..])
+    }
+  }
+
   // A static function has no receiver, so the nat in the field does not matter.
   datatype Tally = Tally(count: nat) {
     static function Zero(): Tally { Tally(0) }

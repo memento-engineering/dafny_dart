@@ -126,6 +126,37 @@ void main() {
       expect(methods.Meter(big(5)).sum(ones), big(count + 5));
     });
 
+    test('read a field next to the variable of a for-in loop', () {
+      const tag = methods.Tag('a', 'm');
+      expect(tag.within(texts(['b', 'a'])), isTrue);
+      expect(tag.within(texts(['b', 'c'])), isFalse);
+      expect(const methods.Tag('', 'm').within(texts(['b'])), isTrue);
+      expect(tag.closing(texts(['b', 'm'])), 'a');
+      expect(tag.closing(texts(['b'])), 'm.');
+    });
+
+    test('keep a type parameter with the name of the loop variable', () {
+      final bag = methods.Bag<String>(big(1));
+      expect(
+        bag.fits(
+          ValueSeq([
+            texts([]),
+            texts(['a']),
+          ]),
+        ),
+        isTrue,
+      );
+      expect(
+        bag.fits(
+          ValueSeq([
+            texts([]),
+            texts(['a', 'b']),
+          ]),
+        ),
+        isFalse,
+      );
+    });
+
     test('on another receiver go down the value', () {
       const stack = methods.Push<String>(
         'a',

@@ -59,33 +59,27 @@ String alternate(ValueSeq<String> left, ValueSeq<String> right, String found) {
 }
 
 bool repeats<T>(ValueSeq<T> items, ValueSet<T> seen, bool again) {
-  while (true) {
-    if (items.isEmpty) {
-      return again;
-    }
-    (items, seen, again) = (
-      items.sublist(1),
-      seen.union(ValueSet<T>([items[0]])),
-      again || seen.contains(items[0]),
+  for (final item in items) {
+    (seen, again) = (
+      seen.union(ValueSet<T>([item])),
+      again || seen.contains(item),
     );
   }
+  return again;
 }
 
 Total run(ValueSeq<Sign> signs, BigInt step) {
   Total acc = BigInt.zero;
-  while (true) {
-    if (signs.isEmpty) {
-      return acc + step * BigInt.from(100);
-    }
-    final Sign sign = signs[0];
+  for (final item in signs) {
+    final Sign sign = item;
     switch (sign) {
       case .plus:
         acc += step;
-        (signs, step) = (signs.sublist(1), step + BigInt.one);
+        step = step + BigInt.one;
         continue;
       case .minus:
         acc += -step;
-        (signs, step) = (signs.sublist(1), step + BigInt.one);
+        step = step + BigInt.one;
         continue;
       case .stop:
         if (step > BigInt.from(5)) {
@@ -94,21 +88,19 @@ Total run(ValueSeq<Sign> signs, BigInt step) {
         return acc + (step - BigInt.one);
     }
   }
+  return acc + step * BigInt.from(100);
 }
 
 BigInt until(ValueSeq<BigInt> values, BigInt limit) {
   BigInt acc = BigInt.zero;
-  while (true) {
-    if (values.isEmpty) {
-      return BigInt.one - acc;
-    }
-    acc += values[0] + BigInt.one;
-    if (values[0] < limit) {
-      values = values.sublist(1);
+  for (final item in values) {
+    acc += item + BigInt.one;
+    if (item < limit) {
       continue;
     }
     return limit + BigInt.one - acc;
   }
+  return BigInt.one - acc;
 }
 
 BigInt factors(ValueSeq<BigInt> values) {
@@ -128,16 +120,13 @@ BigInt factors(ValueSeq<BigInt> values) {
 
 String reverse(ValueSeq<String> names, String last) {
   String acc = '';
-  while (true) {
-    if (names.isEmpty) {
-      return acc;
-    }
-    acc = names[0] + ',' + acc;
-    if (names[0] == last) {
+  for (final item in names) {
+    acc = item + ',' + acc;
+    if (item == last) {
       return '<' + last + acc;
     }
-    names = names.sublist(1);
   }
+  return acc;
 }
 
 /// Recursive: a large input can overflow the stack.
