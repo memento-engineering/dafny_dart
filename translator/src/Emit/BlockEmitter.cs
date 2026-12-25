@@ -9,7 +9,7 @@ namespace DafnyDart.Emit;
 public sealed record LoopSteps(Loop Loop, System.Func<FunctionCallExpr, string> NextStep, System.Func<Expression, string> Collect);
 
 /// <summary>
-/// Writes an expression in statement position as a Dart block: finals, early returns and switch
+/// Writes an expression in statement position as a Dart block: finals, local functions, early returns and switch
 /// statements. See "if, let and the shape of a body" in docs/subset.md.
 /// </summary>
 public sealed class BlockEmitter {
@@ -70,9 +70,9 @@ public sealed class BlockEmitter {
     expr = erasure.Strip(expr);
     switch (expr) {
       case LetExpr let:
-        var finals = let.LHSs.Zip(let.RHSs).Where(pair => !erasure.IsDropped(pair.First))
-          .Select(pair => $"final {Declared(pair.First)} = {expressions.Value(pair.Second, pair.First.Var?.Type).Text};\n");
-        return string.Concat(finals) + Statements(let.Body, isLast);
+        var declarations = let.LHSs.Zip(let.RHSs).Where(pair => !erasure.IsDropped(pair.First))
+          .Select(pair => Declaration(pair.First, pair.Second));
+        return string.Concat(declarations) + Statements(let.Body, isLast);
       case ITEExpr conditional:
         return $"if ({expressions.Value(conditional.Test).Text}) {{\n{Block(conditional.Thn, isLast: false)}}}\n"
           + Statements(conditional.Els, isLast);
@@ -89,6 +89,11 @@ public sealed class BlockEmitter {
         return $"return {result(expr)};\n";
     }
   }
+
+  private string Declaration(CasePattern<BoundVar> pattern, Expression value) =>
+    pattern.Var is { } variable && erasure.Strip(value) is LambdaExpr lambda
+      ? expressions.LocalFunction(variable, lambda)
+      : $"final {Declared(pattern)} = {expressions.Value(value, pattern.Var?.Type).Text};\n";
 
   private string Declared(CasePattern<BoundVar> pattern) =>
     pattern.Var != null

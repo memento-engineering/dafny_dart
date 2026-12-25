@@ -76,17 +76,24 @@ public sealed class TypeChecker {
   /// Refuses a type argument of a call that is unsupported, or that is <c>char</c> where the function
   /// holds a sequence of its type parameter. Returns whether all of them are supported.
   /// </summary>
-  public bool CheckTypeArguments(FunctionCallExpr call) {
+  public bool CheckTypeArguments(FunctionCallExpr call) =>
+    CheckTypeArguments(call, call.Function, Members.TypeArguments(call), Members.TypeArgumentsInScope(call));
+
+  /// <summary>The same for a function that is used as a value.</summary>
+  public bool CheckTypeArguments(MemberSelectExpr select, Function function) =>
+    CheckTypeArguments(select, function, Members.TypeArguments(select, function), Members.TypeArgumentsInScope(select, function));
+
+  private bool CheckTypeArguments(Expression use, Function function, IEnumerable<Type> written, IEnumerable<Type> inScope) {
     var supported = true;
-    foreach (var argument in Members.TypeArguments(call)) {
-      supported &= Check(argument, call.Origin, FunctionPlace.TypeArgument, isInferred: true);
+    foreach (var argument in written) {
+      supported &= Check(argument, use.Origin, FunctionPlace.TypeArgument, isInferred: true);
     }
 
-    // The Dart of an instance call does not name the arguments for the datatype, but they count too.
-    if (Members.TypeParametersInScope(call.Function).Zip(Members.TypeArgumentsInScope(call))
-        .Any(pair => IsCharForElement(call.Function, pair.First, pair.Second))) {
-      var (construct, reason) = CharForElement(call.Function.Name);
-      Report(call.Origin, construct, reason);
+    // The Dart of an instance function does not name the arguments for the datatype, but they count too.
+    if (Members.TypeParametersInScope(function).Zip(inScope)
+        .Any(pair => IsCharForElement(function, pair.First, pair.Second))) {
+      var (construct, reason) = CharForElement(function.Name);
+      Report(use.Origin, construct, reason);
       supported = false;
     }
 

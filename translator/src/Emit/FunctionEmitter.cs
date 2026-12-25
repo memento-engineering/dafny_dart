@@ -91,7 +91,7 @@ public sealed class FunctionEmitter {
     private string NextStep(FunctionCallExpr call) {
       var changed = function.Ins.Zip(call.Args)
         .Where(pair => !pair.First.IsGhost && pair.First != walk?.Over
-          && !(erasure.Strip(pair.Second) is IdentifierExpr id && id.Var == pair.First))
+          && Loop.IsReassigned(pair.First, pair.Second, erasure))
         .Select(pair => (Name: names.Local(pair.First), Value: expressions.NewValue(pair.Second)))
         .ToList();
       return changed.Count switch {

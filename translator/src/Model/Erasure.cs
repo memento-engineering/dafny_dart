@@ -18,7 +18,7 @@ public sealed class Erasure {
     var compiled = Compiled(function.Body!).ToList();
     // The calls of the function that are left in the Dart.
     var calls = compiled.OfType<FunctionCallExpr>().Where(call => call.Function == function).ToList();
-    Loop = Loop.Of(function, compiled, calls, Strip);
+    Loop = Loop.Of(function, compiled, calls, this);
     IsRecursive = Loop == null && calls.Count > 0;
   }
 
@@ -132,6 +132,10 @@ public sealed class Erasure {
     // The one constructor of a datatype needs no test, so nothing is left of the operand.
     MemberSelectExpr { Member: DatatypeDiscriminator } e
       when Datatypes.IsRecord(Datatypes.TestedBy(e).EnclosingDatatype!) => [],
+    MemberSelectExpr { Member: Function function } e => Members.Receiver(e, function) is { } receiver ? [receiver] : [],
+    ApplyExpr e => [e.Function, .. e.Args],
+    // The precondition of a lambda leaves nothing, so what only it reads is not used.
+    LambdaExpr e => [e.Body],
     // The membership `x in c` that draws the variable is not a use of it.
     ComprehensionExpr e when CollectionRange.Of(e) is { } range => [range.Source, .. range.Conditions, e.Term],
     ComprehensionExpr e => e.Range == null ? [e.Term] : [e.Range, e.Term],

@@ -1,0 +1,4 @@
+input.dfy(7,
+input.dfy(9,
+Dart backend: unsupported function type: an arrow written ~> can read the heap, which is outside the compiled subset; write -> or -->
+Dart backend: unsupported function value: a lambda with a reads clause can read the heap, which is outside the compiled subset; leave the clause out

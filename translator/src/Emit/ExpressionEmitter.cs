@@ -5,7 +5,7 @@ namespace DafnyDart.Emit;
 
 /// <summary>
 /// Writes the expressions of one function. <see cref="Value"/> is the dispatch for everything that is
-/// not arithmetic; the other parts of the class hold integers, reals, collections and patterns.
+/// not arithmetic; the other parts of the class hold integers, reals, collections, functions and patterns.
 /// </summary>
 public sealed partial class ExpressionEmitter {
   private readonly NameTable names;
@@ -51,6 +51,8 @@ public sealed partial class ExpressionEmitter {
         DartExpr.Conditional(Value(conditional.Test), Value(conditional.Thn, place), Value(conditional.Els, place)),
       NestedMatchExpr match => Switch(match, place),
       FunctionCallExpr call => Call(call),
+      ApplyExpr call => Apply(call),
+      LambdaExpr lambda => Lambda(lambda),
       DatatypeValue value => Construct(value, place),
       MemberSelectExpr select => Member(select),
       SeqDisplayExpr or SetDisplayExpr or MapDisplayExpr => Display(expr, place),
@@ -185,6 +187,8 @@ public sealed partial class ExpressionEmitter {
 
   private DartExpr Member(MemberSelectExpr select) {
     switch (select.Member) {
+      case Function function:
+        return FunctionValue(select, function);
       case DatatypeDiscriminator:
         return Discriminator(select, negated: false);
       case DatatypeDestructor { EnclosingClass: TupleTypeDecl } component:

@@ -1,0 +1,2 @@
+input.dfy(7,
+Dart backend: unsupported function type: a function type stands only in a parameter or the result of a private function, in a let variable, in a parameter of a lambda, in a type synonym, and inside another function type that stands in one of these places

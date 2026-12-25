@@ -10,9 +10,12 @@ namespace DafnyDart.Model;
 /// <param name="Source">The sequence, set or map it is drawn from.</param>
 /// <param name="Conditions">What else the range says, to be joined by <c>&amp;&amp;</c>.</param>
 public sealed record CollectionRange(BoundVar Variable, Expression Source, IReadOnlyList<Expression> Conditions) {
-  /// <summary>Reads the range of a comprehension, or returns null when it has another shape.</summary>
+  /// <summary>
+  /// Reads the range of a comprehension, or returns null when it has another shape. To Dafny a lambda is a
+  /// comprehension with its precondition as the range, but it draws its parameter from nothing.
+  /// </summary>
   public static CollectionRange? Of(ComprehensionExpr comprehension) {
-    if (comprehension.BoundVars.Count != 1 || comprehension.Range == null) {
+    if (comprehension is LambdaExpr || comprehension.BoundVars.Count != 1 || comprehension.Range == null) {
       return null;
     }
 
