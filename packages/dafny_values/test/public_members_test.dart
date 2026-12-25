@@ -82,7 +82,7 @@ void main() {
       unorderedEquals([
         'final class ValueSet<T> extends Iterable<T>',
         'factory ValueSet(Iterable<T> elements)',
-        'ValueSet.empty()',
+        'const ValueSet.empty()',
         'int get length',
         'bool get isEmpty',
         'bool get isNotEmpty',
@@ -105,7 +105,7 @@ void main() {
       unorderedEquals([
         'final class ValueMap<K, V>',
         'factory ValueMap(Map<K, V> entries)',
-        'ValueMap.empty()',
+        'const ValueMap.empty()',
         'int get length',
         'bool get isEmpty',
         'bool get isNotEmpty',

@@ -31,23 +31,34 @@ final class ValueSet<T> extends Iterable<T> {
     return ValueSet._distinct(Set<T>.of(elements));
   }
 
-  /// Creates the set with no elements.
-  ValueSet.empty() : this._(ValueSeq<T>.empty(), const HashTrie.empty());
+  /// Creates the set with no elements, which can be a Dart constant.
+  ///
+  /// Nothing is ever added to its storage. It keeps no [hashCode] either,
+  /// because computing that takes constant time here.
+  const ValueSet.empty()
+    : _items = const ValueSeq<Never>.empty(),
+      _index = const HashTrie.empty(),
+      _hash = null;
 
   /// Creates a set of [elements], no two of which are equal.
   ValueSet._distinct(Iterable<T> elements)
     : this._(ValueSeq<T>(elements), HashTrie.of(elements));
 
-  ValueSet._(this._items, this._index);
+  ValueSet._(this._items, this._index) : _hash = Memo<int>();
 
   /// The elements, in insertion order.
+  ///
+  /// A `ValueSeq<Never>` in a value of [ValueSet.empty], because a constant
+  /// cannot name [T]. So nothing is added to it, and it is not handed out,
+  /// when the set is empty.
   final ValueSeq<T> _items;
 
   /// Leads from the hash of an element to its position in [_items].
   final HashTrie _index;
 
-  /// The hash, once it was asked for. No other value has this cell.
-  final Memo<int> _hash = Memo<int>();
+  /// The hash, once it was asked for. No other value has this cell, and a
+  /// value of [ValueSet.empty] has none.
+  final Memo<int>? _hash;
 
   /// The number of elements. Constant time.
   @override
@@ -60,7 +71,7 @@ final class ValueSet<T> extends Iterable<T> {
   bool get isNotEmpty => _items.isNotEmpty;
 
   @override
-  Iterator<T> get iterator => _items.iterator;
+  Iterator<T> get iterator => (isEmpty ? ValueSeq<T>.empty() : _items).iterator;
 
   /// Whether [element] is a member: Dafny's `element in s`.
   ///
@@ -89,6 +100,9 @@ final class ValueSet<T> extends Iterable<T> {
   }
 
   /// This set with [element], or this set itself when it has an equal one.
+  ///
+  /// Only for a set that has an element: the storage of an empty one may take
+  /// none.
   ///
   /// The code of the elements runs first. Then each part is made from finished
   /// ones and the set last, so an addition that is cut short leaves no trace.
@@ -138,7 +152,11 @@ final class ValueSet<T> extends Iterable<T> {
   /// A hash of the elements that ignores their order. It is computed once
   /// and kept.
   @override
-  int get hashCode => _hash.value ??= Object.hashAllUnordered(_items);
+  int get hashCode {
+    final hash = _hash;
+    if (hash == null) return Object.hashAllUnordered(_items);
+    return hash.value ??= Object.hashAllUnordered(_items);
+  }
 
   /// The elements in iteration order, as `{a, b, c}`.
   @override
