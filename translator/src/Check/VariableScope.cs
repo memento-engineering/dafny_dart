@@ -15,13 +15,13 @@ public sealed class VariableScope {
   private readonly string? accumulator;
 
   /// <summary>
-  /// Creates the scope of a function with its type parameters and compiled parameters. The variable
+  /// Creates the scope of a function with the type parameters it can name and its compiled parameters. The variable
   /// that a loop collects in is a variable of the function too.
   /// </summary>
   public VariableScope(Function function, NameTable names, Refusals refusals, bool hasAccumulator) {
     this.names = names;
     this.refusals = refusals;
-    typeParameters = function.TypeArgs.Select(names.Of).ToHashSet();
+    typeParameters = Members.TypeParametersInScope(function).Select(names.Of).ToHashSet();
     if (hasAccumulator) {
       accumulator = names.Accumulator;
       if (names.IsTopLevel(accumulator) || typeParameters.Contains(accumulator)) {

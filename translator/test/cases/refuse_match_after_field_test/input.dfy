@@ -1,7 +1,7 @@
 // Dart gives a private field the type that a test found, as it does for a variable. So a match on a
 // hidden field after a test on it is refused.
 module Held {
-  export provides Panel, AfterTest, InCase, InPattern, TestedInside, BoundInside, Frame, Nested, Fixture, Shared, Either
+  export provides Panel, AfterTest, InCase, InPattern, TestedInside, BoundInside, Frame, Nested, Fixture, Shared, Either, Post, Post.Glow, Post.Shine, Post.Reads
 
   datatype Lamp = Off | On(level: string)
 
@@ -61,5 +61,27 @@ module Held {
     match fixture
     case Wall(Off) | Floor(Off) => "off"
     case Wall(On(_)) | Floor(On(_)) => (match fixture.lamp case Off => "off" case On(level) => level)
+  }
+
+  // A hidden field of `this`, which Dart follows like one of a variable.
+  datatype Post = Post(lamp: Lamp) {
+    function Glow(): string {
+      if lamp.On? then
+        match lamp case Off => "off" case On(level) => level
+      else "none"
+    }
+
+    function Shine(): string {
+      if this.lamp.On? then
+        match this.lamp case Off => "off" case On(level) => level
+      else "none"
+    }
+
+    // The same for a match on `this` that looks at the field.
+    function Reads(): string {
+      if lamp.On? then
+        match this case Post(Off) => "off" case Post(On(level)) => level
+      else "none"
+    }
   }
 }

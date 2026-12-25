@@ -18,7 +18,8 @@ public sealed class DeclarationChecker {
 
   /// <summary>
   /// Refuses the declaration when it is outside the subset, once, and returns whether it did. Types
-  /// in signatures and the bodies of functions are checked later.
+  /// in signatures and the bodies of functions are checked later. A member of a datatype is a declaration
+  /// of its own, which the caller hands over by itself.
   /// </summary>
   public bool Refuses(Declaration declaration) {
     return declaration switch {
@@ -56,7 +57,7 @@ public sealed class DeclarationChecker {
 
   private bool RefusesFunction(Function function) {
     var problem =
-      function.EnclosingClass is not DefaultClassDecl ? "it is declared inside a type, which is deferred; declare it in the module"
+      function.EnclosingClass is not (DefaultClassDecl or IndDatatypeDecl) ? "it is declared inside a type, which is deferred; declare it in the module"
       : function.GetType() != typeof(Function) && function is not Predicate ? $"a {function.WhatKind} is not compiled"
       : function.ByMethodBody != null ? "it is a function by method, and methods are outside the compiled subset"
       : function.Body == null ? "it has no body"
@@ -74,12 +75,6 @@ public sealed class DeclarationChecker {
 
     foreach (var ctor in datatype.Ctors) {
       any |= RefusesConstructor(ctor);
-    }
-
-    // Each member is a declaration of its own, and the datatype stays usable without it. The build
-    // fails either way.
-    foreach (var member in Datatypes.DeclaredMembers(datatype)) {
-      Refuses(member);
     }
 
     return any;

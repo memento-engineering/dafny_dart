@@ -1,0 +1,2 @@
+input.dfy(6,
+Dart backend: unsupported name 'total': 'total' of datatype 'Crate' would hide 'Total', a declaration of the Dart library, from the functions of the datatype; rename one
