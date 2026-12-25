@@ -1,8 +1,11 @@
+using DafnyDart.Model;
+
 namespace DafnyDart.Check;
 
 /// <summary>
 /// Refuses a program whose proof has a hole: a file that this run did not verify, an <c>assume</c>, an
-/// attribute that is not known to be harmless, and a ghost declaration without a body.
+/// attribute that <see cref="AttributeRules"/> does not accept where it stands, and a ghost declaration
+/// without a body.
 ///
 /// This is the one check that looks at ghost code. It reads the tokens of the source files and not
 /// the resolved program, so an attribute or an assumption cannot hide in a place that a walk over the
@@ -12,10 +15,12 @@ public sealed class ProofChecker {
   // The words that may stand in front of the `@` of a label, as in `old@Before(x)`.
   private static readonly HashSet<string> Labelled = ["old", "allocated", "fresh", "unchanged"];
 
+  private readonly CompiledProgram compiled;
   private readonly Program program;
   private readonly Refusals refusals;
   private readonly HashSet<Declaration> refused;
   private readonly List<Owner> owners = [];
+  private readonly List<IndDatatypeDecl> nullable;
 
   // A named stretch of source, and the declarations that are refused along with it.
   private sealed record Owner(string Name, Token Start, Token End, IReadOnlyList<Declaration> Declarations) {
@@ -28,10 +33,13 @@ public sealed class ProofChecker {
   /// Creates a checker that adds what it refuses to <paramref name="refusals"/>, and the declarations
   /// it finds at fault to <paramref name="refused"/>.
   /// </summary>
-  public ProofChecker(Program program, Refusals refusals, HashSet<Declaration> refused) {
-    this.program = program;
+  public ProofChecker(CompiledProgram compiled, Refusals refusals, HashSet<Declaration> refused) {
+    this.compiled = compiled;
+    program = compiled.Program;
     this.refusals = refusals;
     this.refused = refused;
+    nullable = program.Modules().SelectMany(module => module.TopLevelDecls).OfType<IndDatatypeDecl>()
+      .Where(Datatypes.IsNullable).ToList();
     foreach (var module in program.Modules()) {
       var members = module.TopLevelDecls.OfType<TopLevelDeclWithMembers>()
         .SelectMany(type => type.Members).Where(member => member is not SpecialField).ToList();
@@ -101,13 +109,23 @@ public sealed class ProofChecker {
     if (token.val == "assume" && token.Prev?.val != "{:") {
       Refuse(token, "assume statement", "it leaves something unproved, and the Dart would rest on it");
     } else if (token.val == "{:" && token.Next is { } name && token.Prev?.val != "assume") {
-      if (AttributeRules.Problem(name.val) is { } problem) {
+      if (AttributeProblem(token, name) is { } problem) {
         Refuse(token, $"attribute {{:{name.val}}}", problem);
       }
     } else if (token.val == "@" && !Labelled.Contains(token.Prev?.val ?? "")) {
       Refuse(token, $"attribute @{token.Next?.val}", "only attributes written {:name} are supported");
     }
   }
+
+  // Why the attribute that starts at the token is refused, or null when it is accepted.
+  private string? AttributeProblem(Token start, Token name) =>
+    name.val == Datatypes.NullableAttribute && nullable.FirstOrDefault(datatype => IsAttributeOf(datatype, start)) is { } marked
+      ? AttributeRules.NullableProblem(marked, hasArgument: name.Next?.val != "}", compiled.IsProvidedOnly(marked))
+      : AttributeRules.Problem(name.val);
+
+  // The attributes of a datatype itself stand between its keyword and its name.
+  private static bool IsAttributeOf(DatatypeDecl datatype, Token token) =>
+    datatype.StartToken.Uri == token.Uri && datatype.StartToken.pos <= token.pos && token.pos < datatype.NameNode.StartToken.pos;
 
   private void Refuse(Token token, string construct, string reason) {
     var owner = owners.Where(o => o.Covers(token)).MinBy(o => o.Length);

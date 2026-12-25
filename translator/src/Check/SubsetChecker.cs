@@ -21,7 +21,7 @@ public sealed class SubsetChecker {
   /// <summary>Checks the whole program and returns the names of its declarations.</summary>
   public NameTable Check() {
     CheckBuild();
-    new ProofChecker(program.Program, refusals, refused).Check();
+    new ProofChecker(program, refusals, refused).Check();
     foreach (var module in program.Modules.Where(module => Refuses(module.Definition))) {
       refused.UnionWith(module.Declarations);
     }

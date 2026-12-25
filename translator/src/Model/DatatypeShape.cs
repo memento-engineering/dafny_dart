@@ -21,6 +21,15 @@ public enum DatatypeShape {
 /// <summary>Facts about datatypes that the checker and the emitter share.</summary>
 public static class Datatypes {
   /// <summary>
+  /// The attribute with which an author asks for the conversions of a datatype from and to a nullable
+  /// Dart value.
+  /// </summary>
+  public const string NullableAttribute = "dart_nullable";
+
+  /// <summary>Whether the author marked the datatype with <see cref="NullableAttribute"/>.</summary>
+  public static bool IsNullable(DatatypeDecl datatype) => Attributes.Contains(datatype.Attributes, NullableAttribute);
+
+  /// <summary>
   /// The shape of a datatype. <see cref="CompiledProgram.ShapeOf"/> knows whether it is only provided.
   /// </summary>
   public static DatatypeShape ShapeOf(DatatypeDecl datatype, bool isProvidedOnly) =>
