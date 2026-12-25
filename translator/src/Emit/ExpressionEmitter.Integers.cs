@@ -32,10 +32,14 @@ public sealed partial class ExpressionEmitter {
     }
 
     return IsSmall(expr) ? DartExpr.Primary($"BigInt.from({Native(expr).Text})")
-      : expr is ConversionExpr same ? Value(same.E) // between int and nat
+      : expr is ConversionExpr whole ? BigSource(whole)
       : IsComputed(expr) ? Operate(expr, Value)
       : null;
   }
+
+  /// <summary>The BigInt behind a conversion from int, nat or a real that Dafny proved to be whole.</summary>
+  private DartExpr BigSource(ConversionExpr conversion) =>
+    TypeFacts.IsReal(conversion.E.Type) ? Value(conversion.E).Dot("toBigInt()") : Value(conversion.E);
 
   private DartExpr Wrap(NewtypeDecl newtype, Expression expr) {
     var native = Native(expr);
@@ -115,7 +119,7 @@ public sealed partial class ExpressionEmitter {
     return expr switch {
       ConversionExpr conversion when TypeFacts.Newtype(conversion.E.Type) != null || IsSmall(conversion.E) =>
         Native(conversion.E),
-      ConversionExpr conversion => Value(conversion.E).Dot("toInt()"),
+      ConversionExpr conversion => BigSource(conversion).Dot("toInt()"),
       _ when IsComputed(expr) => Operate(expr, Native),
       _ => Value(expr),
     };

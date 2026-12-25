@@ -1,3 +1,5 @@
+using BigDec = Microsoft.BaseTypes.BigDec;
+
 namespace DafnyDart.Model;
 
 /// <summary>The inclusive range of a bounded newtype.</summary>
@@ -67,4 +69,23 @@ public static class Literals {
     NegationExpression negation when Erasure.Unwrap(negation.E) is LiteralExpr { Value: BigInteger value } => -value,
     _ => null,
   };
+
+  /// <summary>
+  /// The value of a real literal as a fraction in lowest terms with a positive denominator, with a
+  /// minus sign in front of it if there is one, or null.
+  /// </summary>
+  public static (BigInteger Numerator, BigInteger Denominator)? Real(Expression expr) => Erasure.Unwrap(expr) switch {
+    LiteralExpr { Value: BigDec value } => Fraction(value.Mantissa, value.Exponent),
+    NegationExpression negation when Erasure.Unwrap(negation.E) is LiteralExpr { Value: BigDec value } =>
+      Fraction(-value.Mantissa, value.Exponent),
+    _ => null,
+  };
+
+  // The value is the mantissa times ten to the exponent.
+  private static (BigInteger Numerator, BigInteger Denominator) Fraction(BigInteger mantissa, int exponent) {
+    var power = BigInteger.Pow(10, System.Math.Abs(exponent));
+    var (numerator, denominator) = exponent >= 0 ? (mantissa * power, BigInteger.One) : (mantissa, power);
+    var divisor = BigInteger.GreatestCommonDivisor(numerator, denominator);
+    return (numerator / divisor, denominator / divisor);
+  }
 }

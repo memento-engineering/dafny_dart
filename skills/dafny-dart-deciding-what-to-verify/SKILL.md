@@ -21,8 +21,8 @@ Ask these in order. Stop at the first "no" and test the logic in Dart instead.
    one sentence before going on. If the only honest rule restates the code ("the label is the
    name, a comma, then the city"), there is nothing to prove.
 3. **Does it fit the subset?** Datatypes, pure functions, `match`, sequences, sets, maps, tuples,
-   string equality and bounded integers. No classes, loops, mutation, reals, lambdas, or string
-   length and indexing.
+   string equality, bounded integers, and reals as exact fractions. No classes, loops, mutation,
+   lambdas, newtype over `real`, or string length and indexing.
 4. **Is a wrong answer costly or silent, or are there too many inputs to test?**
 
 Four yeses: verify it. Anything else: write tests.
@@ -44,7 +44,9 @@ Four yeses: verify it. Anything else: write tests.
 - Timers, streams, async orchestration: move the decision into a pure function, prove that, and
   test the wiring.
 - Parsing and text handling: parse in Dart and hand the proven code parsed values.
-- Floating-point arithmetic: tests, or whole units such as cents.
+- Arithmetic that has to round as a `double` does: tests. If the rule itself does not depend on the
+  rounding, prove it over exact fractions (`real`) or whole units such as cents, and convert at the
+  boundary.
 - Formatting, mapping one shape to another, glue: a few example tests.
 - A small closed set of inputs: an exhaustive test, which is already a proof.
 - Hot loops over large data: hand-written Dart with property tests. Generated collections are

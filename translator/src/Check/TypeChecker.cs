@@ -4,7 +4,7 @@ namespace DafnyDart.Check;
 
 /// <summary>
 /// The allowlist over types. One instance serves one declaration, and reports each unsupported type
-/// once for it: a function over <c>real</c> is one mistake and not one for each variable.
+/// once for it: a function over <c>char</c> is one mistake and not one for each variable.
 /// </summary>
 public sealed class TypeChecker {
   private readonly CompiledProgram program;
@@ -39,10 +39,9 @@ public sealed class TypeChecker {
     const string outside = "it is outside the compiled subset";
     type = type.Normalize();
     return type switch {
-      BoolType or IntType => null,
+      BoolType or IntType or RealType => null,
       CharType => (type, "type 'char'",
         "only whole strings are compiled, because Dafny and Dart disagree on what a character is"),
-      RealType => (type, "type 'real'", "reals are outside the compiled subset"),
       BitvectorType bits => (type, $"type 'bv{bits.Width}'", outside),
       BigOrdinalType => (type, "type 'ORDINAL'", outside),
       SeqType when TypeFacts.IsString(type) => null,

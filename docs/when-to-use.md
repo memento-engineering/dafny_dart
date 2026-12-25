@@ -32,12 +32,13 @@ with it, which is why the rule should be short.
   The proof is often longer than the code. An agent can write it, and someone must still read the
   specification.
 - **A narrow subset.** The translator accepts pure functions over values. It refuses classes,
-  loops, mutation, I/O, reals, and string length and indexing. See [the subset](subset.md).
+  loops, mutation, I/O, and string length and indexing. See [the subset](subset.md).
 - **A boundary.** Your Dart converts values on the way in and on the way out. Sequences, sets and
-  maps cross as the value types in `dafny_values`.
+  maps cross as the value types in `dafny_values`, and a real as `Rational`, an exact fraction.
 - **Some speed.** Generated collections are immutable. Adding one element to a set or a map
   does not copy the rest, but each step still allocates and costs more than a mutable Dart
-  collection, and removing an element or replacing a value copies. Plain `int` is a `BigInt`. Some
+  collection, and removing an element or replacing a value copies. Plain `int` is a `BigInt`. A real
+  is a fraction of two of them, which can grow with every operation. Some
   recursion becomes a loop and some does not, and what stays recursive can overflow the stack on a
   large input. This is fine for rules and poor for hot loops over large data.
 - **A recent Dart.** A verified package needs Dart 3.13 or later (Flutter 3.47 or later).
@@ -86,7 +87,7 @@ Look for logic with these marks. The more of them, the better the fit.
 | I/O, networking, storage, platform calls | Outside the subset, and the hard part is the world, not the logic | Tests with fakes |
 | Timers, streams, async orchestration | Outside the subset | Move the decision into a pure function and prove that; test the wiring |
 | Parsing and text handling | String length and indexing are refused, because Dafny and Dart count characters differently | Parse in Dart, and hand the proven code parsed values |
-| Floating-point arithmetic | Reals are refused | Tests, or whole units such as cents |
+| Floating-point arithmetic | A real is exact and a `double` rounds, so a proof over reals says nothing about the rounding | Convert at the boundary and prove the rule over exact fractions; test the rounding |
 | Formatting, mapping one shape to another, glue | The specification would restate the code, so a proof adds nothing | A few example tests |
 | A small, closed set of inputs | A test can try every input, which is already a proof | An exhaustive test |
 | Hot loops over large data | Immutable values are copied, and some code recurses | Hand-written Dart with property tests |
@@ -107,7 +108,7 @@ flowchart TD
     B2 -- yes --> C
     B -- yes --> C(Can you state a rule for every input,<br/>more simply than the code?)
     C -- no --> T
-    C -- yes --> D(Does it fit the subset?<br/>No reals, no string indexing, no mutation)
+    C -- yes --> D(Does it fit the subset?<br/>No string indexing, no mutation, no I/O)
     D -- no --> T
     D -- yes --> E(Is a wrong answer costly,<br/>or are there too many inputs to test?)
     E -- no --> T

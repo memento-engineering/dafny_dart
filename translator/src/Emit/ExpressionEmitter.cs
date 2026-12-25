@@ -5,7 +5,7 @@ namespace DafnyDart.Emit;
 
 /// <summary>
 /// Writes the expressions of one function. <see cref="Value"/> is the dispatch for everything that is
-/// not integer arithmetic; the other parts of the class hold integers, collections and patterns.
+/// not arithmetic; the other parts of the class hold integers, reals, collections and patterns.
 /// </summary>
 public sealed partial class ExpressionEmitter {
   private readonly NameTable names;
@@ -31,7 +31,7 @@ public sealed partial class ExpressionEmitter {
   /// </summary>
   public DartExpr Value(Expression expr, Type? place) {
     expr = erasure.Strip(expr);
-    return Arithmetic(expr) ?? expr switch {
+    return Real(expr) ?? Arithmetic(expr) ?? expr switch {
       StringLiteralExpr literal => DartExpr.Primary(StringLiteral.Of(literal)),
       LiteralExpr { Value: bool value } => DartExpr.Primary(value ? "true" : "false"),
       IdentifierExpr id => DartExpr.Primary(names.Local(id.Var)),
@@ -165,6 +165,8 @@ public sealed partial class ExpressionEmitter {
         return Value(select.Obj).Dot(NameTable.Field(field.CorrespondingFormals[0]));
       case SpecialField { SpecialId: SpecialField.ID.Keys }:
         return Value(select.Obj).Dot("keys");
+      case SpecialField { SpecialId: SpecialField.ID.Floor }:
+        return Value(select.Obj).Dot("floor()");
       default:
         throw Unsupported(select);
     }
