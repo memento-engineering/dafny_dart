@@ -92,6 +92,10 @@ These still take time linear in the length:
 `==` and the first use of `hashCode` read the whole collection. Elements whose `hashCode` is the
 same for all are searched one by one.
 
+The three empty constructors are `const`, so an empty collection can be a default value in Dart:
+`[ValueSeq<String> rest = const .empty()]`. A value made by one keeps no computed hash or keys,
+because both take constant time on it.
+
 Sharing has a price in memory: a sequence, a set or a map keeps the storage alive that it shares,
 with the elements that a slice left out or that later collections added. If you keep a short sequence
 from a large computation for long, `ValueSeq<T>(short.toList())` gives it storage of its own;

@@ -39,6 +39,13 @@ Use the toolchain in `.tools/`, never a system Dart, Dafny or .NET: always go th
 - **Refuse, never guess.** The translator emits Dart only for constructs on its supported list.
   Anything else is an error that names the construct and its source position. A construct is
   supported once a golden case covers it.
+- **A plan settles termination.** A plan or design that gives the code of a recursive Dafny
+  function, method or lemma also gives its `decreases` clause. For one that calls only itself, the
+  clause may be left out when, in every recursive call, the first argument that changes gets
+  smaller and, if it is a number, is not negative before the call, because Dafny by default
+  compares the parameters in order. A `real` gets smaller only when it falls by at least 1.0, so
+  `Halved(x: real, steps: nat)`, which calls `Halved(x / 2.0, steps - 1)`, needs
+  `decreases steps`.
 - **Pinned to Dafny 4.11.0**, as a plugin. No fork.
 - **Integers.** A `newtype` whose constraint fits in ±(2^53−1) is a Dart `int`. Plain `int` and
   `nat` are `BigInt`. Dafny's `/` and `%` are Euclidean; Dart's `~/` truncates.

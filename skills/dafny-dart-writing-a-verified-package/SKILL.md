@@ -95,8 +95,9 @@ Dafny. The limits below apply to the code that runs.
 - `var x := e;` at the start of a function body, a branch or a match case.
 - Named and optional parameters, on functions and constructors: `nameonly x: T` is a required
   named parameter in Dart, and `x: T := d` is optional. A default must be a Dart constant: a
-  `bool` or string literal, a bounded newtype literal, or a constructor of constants; never a
-  plain `int`, a `real`, a collection or a call. After a positional parameter with a default, every
+  `bool` or string literal, a bounded newtype literal, an empty `seq`, `set` or `map` whose type
+  has no type parameter, or a constructor of constants; never a plain `int`, a `real`,
+  a collection with elements or a call. After a positional parameter with a default, every
   positional one needs a default, and do not mix positional defaults with `nameonly`.
 - `seq`, `set`, `map` and tuples, with the operations in the table below.
 - `string` as an opaque value: literals, `==`, `!=`, `+`, and literals as match patterns.

@@ -131,7 +131,7 @@ public sealed class SubsetChecker {
     program.CodePoints && (TypeFacts.IsString(value.Type) || Constants.IsConstant(value, codePoints: false))
       ? "with --code-points a string is a ValueString, which is no Dart constant; leave the default out"
       : $"it is not a Dart constant: a bool, {(program.CodePoints ? "" : "a string, ")}a bounded newtype's literal, "
-        + "or a constructor call of such values without type parameters";
+        + "an empty collection, or a constructor call of such values, none with a type parameter in its type";
 
   private void CheckTotal(Function function) {
     if (function.Req.Count > 0) {
