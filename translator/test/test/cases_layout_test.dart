@@ -84,19 +84,20 @@ void main() {
       }
 
       if (refusal.existsSync()) {
-        test('is named refuse_ and expects positions and one message', () {
+        test('is named refuse_ and expects positions and messages', () {
           expect(name, startsWith('refuse_'));
           final lines = refusal
               .readAsLinesSync()
               .where((line) => line.isNotEmpty)
               .toList();
-          expect(
-            lines.where((l) => l.startsWith('Dart backend: unsupported ')),
-            hasLength(1),
-          );
+          final messages = lines
+              .where((l) => l.startsWith('Dart backend: unsupported '))
+              .toList();
+          expect(messages, isNotEmpty);
+          expect(messages.toSet(), hasLength(messages.length));
           final positions = lines.where((l) => l.startsWith('input.dfy('));
           expect(positions, isNotEmpty);
-          expect(lines, hasLength(positions.length + 1));
+          expect(lines, hasLength(positions.length + messages.length));
         });
       }
     });

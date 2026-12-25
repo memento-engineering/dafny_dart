@@ -2241,7 +2241,7 @@ of:
   `dart format`; or
 - `expected.refusal`, for an input the translator must refuse. Its directory name starts with
   `refuse_`. Each line is a substring that the output of `dafny build` must contain: the file and line
-  of each error, as in `input.dfy(4,`, and one line with the start of the message.
+  of each error, as in `input.dfy(4,`, and a line with the start of each message.
 
 A case may also hold `translate.options`, one line whose words `tool/test.sh` passes to
 `tool/translate.sh` after the stem, as in `--code-points`. The header of its `expected.dart` has the
