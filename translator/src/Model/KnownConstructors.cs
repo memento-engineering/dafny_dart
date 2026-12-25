@@ -1,8 +1,7 @@
 using System.Collections.Immutable;
-using DafnyDart.Model;
 using ResolvedOp = Microsoft.Dafny.BinaryExpr.ResolvedOpcode;
 
-namespace DafnyDart.Check;
+namespace DafnyDart.Model;
 
 /// <summary>A variable that Dart knows to hold a value of one constructor.</summary>
 public sealed record KnownConstructor(IVariable Variable, DatatypeCtor Constructor);

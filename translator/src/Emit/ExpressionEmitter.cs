@@ -95,8 +95,8 @@ public sealed partial class ExpressionEmitter {
         return Discriminator(select, negated: true);
       case BinaryExpr { ResolvedOp: ResolvedOp.NotInSeq or ResolvedOp.NotInSet or ResolvedOp.NotInMap } membership:
         return Contains(membership);
-      case BinaryExpr comparison when EmptinessTest(comparison) is { } test:
-        return test.Collection.Dot(test.IsEmpty ? "isNotEmpty" : "isEmpty");
+      case BinaryExpr comparison when EmptinessTest.Of(comparison, erasure) is { } test:
+        return Value(test.Collection).Dot(test.IsEmpty ? "isNotEmpty" : "isEmpty");
       default:
         return DartExpr.Unary("!", Value(expr));
     }
