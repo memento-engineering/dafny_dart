@@ -22,12 +22,16 @@ public sealed record Learned(ImmutableHashSet<KnownConstructor>? WhenTrue, Immut
 public sealed class KnownConstructors {
   private static readonly ImmutableHashSet<KnownConstructor> Nothing = [];
 
+  private readonly CompiledProgram program;
   private readonly Erasure erasure;
   private readonly Dictionary<IVariable, Learned> conditions = [];
   private ImmutableHashSet<KnownConstructor> known = Nothing;
 
   /// <summary>Creates the tracker for one function body.</summary>
-  public KnownConstructors(Erasure erasure) => this.erasure = erasure;
+  public KnownConstructors(CompiledProgram program, Erasure erasure) {
+    this.program = program;
+    this.erasure = erasure;
+  }
 
   /// <summary>Runs <paramref name="visit"/> where <paramref name="learned"/> holds as well.</summary>
   public void With(ImmutableHashSet<KnownConstructor>? learned, System.Action visit) => With<object?>(learned, () => {
@@ -73,7 +77,7 @@ public sealed class KnownConstructors {
           Either(Both(test.WhenTrue, then.WhenFalse), Both(test.WhenFalse, otherwise.WhenFalse)));
       case MemberSelectExpr { Member: DatatypeDiscriminator } discriminator:
         var ctor = Datatypes.TestedBy(discriminator);
-        return Datatypes.ShapeOf(ctor.EnclosingDatatype!) switch {
+        return program.ShapeOf(ctor.EnclosingDatatype!) switch {
           DatatypeShape.Record => Constant(true),
           DatatypeShape.Sealed when erasure.Strip(discriminator.Obj) is IdentifierExpr id =>
             new Learned([new KnownConstructor(id.Var, ctor)], Nothing),
@@ -92,7 +96,7 @@ public sealed class KnownConstructors {
 
     return pattern switch {
       DisjunctivePattern either => either.Alternatives.Select(p => FromCase(source, p)).Aggregate((a, b) => a.Intersect(b)),
-      IdPattern { Ctor: { } ctor } when Datatypes.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed =>
+      IdPattern { Ctor: { } ctor } when program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed =>
         [new KnownConstructor(id.Var, ctor)],
       _ => Nothing,
     };
@@ -107,7 +111,7 @@ public sealed class KnownConstructors {
     return expr switch {
       IdentifierExpr id => known.FirstOrDefault(k => ReferenceEquals(k.Variable, id.Var))?.Constructor,
       DatatypeValue { Ctor: { EnclosingDatatype: not TupleTypeDecl } ctor } when
-        Datatypes.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed => ctor,
+        program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed => ctor,
       ITEExpr or NestedMatchExpr => Branches(expr, Of).Distinct().ToList() is [{ } same] ? same : null,
       _ => null,
     };

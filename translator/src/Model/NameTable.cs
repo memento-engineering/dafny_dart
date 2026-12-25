@@ -5,9 +5,13 @@ namespace DafnyDart.Model;
 /// them. The checker fills the table and refuses collisions; the emitter only reads it.
 /// </summary>
 public sealed class NameTable {
+  private readonly CompiledProgram program;
   private readonly Dictionary<Declaration, string> names = [];
   private readonly Dictionary<string, Declaration> topLevel = [];
   private readonly HashSet<IVariable> closureParameters = [];
+
+  /// <summary>Creates an empty table for the library of <paramref name="program"/>.</summary>
+  public NameTable(CompiledProgram program) => this.program = program;
 
   /// <summary>
   /// Gives a declaration a name of the library, and returns the declaration that already has that
@@ -44,8 +48,24 @@ public sealed class NameTable {
   /// <summary>The Dart name of a type parameter.</summary>
   public static string Of(TypeParameter parameter) => NameRules.Plain(parameter.Name);
 
-  /// <summary>The Dart name of a datatype field.</summary>
-  public static string Field(Formal field) => NameRules.Field(field.Name);
+  /// <summary>The Dart shape of a datatype of the library.</summary>
+  public DatatypeShape ShapeOf(DatatypeDecl datatype) => program.ShapeOf(datatype);
+
+  /// <summary>Whether Dart callers get the name of a datatype and nothing inside it.</summary>
+  public bool IsProvidedOnly(DatatypeDecl datatype) => program.IsProvidedOnly(datatype);
+
+  /// <summary>
+  /// The Dart name of a field of a datatype. A field of a datatype that is only provided is private to
+  /// the library.
+  /// </summary>
+  public string Field(DatatypeDecl datatype, Formal field) =>
+    (IsProvidedOnly(datatype) ? "_" : "") + FieldArgument(field);
+
+  /// <summary>
+  /// The name of a field as a named argument of its constructor. For a private field Dart takes the
+  /// name without the underscore.
+  /// </summary>
+  public static string FieldArgument(Formal field) => NameRules.Field(field.Name);
 
   /// <summary>
   /// The Dart name of a parameter, let variable, pattern variable or quantifier variable. One that
@@ -88,7 +108,7 @@ public sealed class NameTable {
   public string Qualified(Declaration declaration) => Qualified(declaration, Of(declaration));
 
   private string Qualified(Declaration declaration, string name) =>
-    declaration is DatatypeCtor ctor && Datatypes.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Enum
+    declaration is DatatypeCtor ctor && ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Enum
       ? $"{Of(ctor.EnclosingDatatype!)}.{name}"
       : name;
 }

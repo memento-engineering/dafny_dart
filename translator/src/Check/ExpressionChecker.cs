@@ -30,7 +30,7 @@ public sealed class ExpressionChecker {
     erasure = new Erasure(function);
     this.names = names;
     scope = new VariableScope(function, names, refusals, erasure.Loop is { HasAccumulator: true });
-    known = new KnownConstructors(erasure);
+    known = new KnownConstructors(program, erasure);
   }
 
   /// <summary>Checks the body of the function.</summary>
