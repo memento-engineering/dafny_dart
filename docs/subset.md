@@ -783,7 +783,7 @@ final class const Label(final String name, final bool pinned) {
 String valueOr(Result<String> result) => result.getOr('none');
 ```
 
-(`Ok`, `Err` and the other members of `Label` are as shown above.)
+(`Ok`, `Err` and the left-out members of `Label` are like those of the classes above.)
 
 - **`this`** is `this`, and `match this` is `switch (this)`.
 - **A field or a method of `this`** is written by its bare name, whether or not the Dafny writes `this`.
@@ -809,8 +809,8 @@ String valueOr(Result<String> result) => result.getOr('none');
 - **Ghost members** are erased, as in a module.
 
 What a method cannot be named is under [Names](#names). A method with statements is refused in a
-datatype as in a module, and so is a use of a constant declared there. The members of a newtype are
-refused with the newtype.
+datatype as in a module, and so is a constant. The datatype itself stays usable, and so do its other
+members. The members of a newtype are refused with the newtype.
 
 Why the author decides: a query over a `Result` reads better in Dart as `result.getOr('')` than as a
 switch at every call, but whether a type offers that is a choice about its API. The Dafny states it by
