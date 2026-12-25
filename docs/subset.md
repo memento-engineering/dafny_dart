@@ -824,7 +824,8 @@ of the module into a method.
 Cases: `datatype_enum`, `datatype_record`, `datatype_sealed`, `datatype_generic`,
 `datatype_recursive`, `datatype_methods`, `ghost_members`, `exports_provides`, `probe`,
 `named_parameters`, `default_parameters`, `refuse_partial_field`, `refuse_nat_receiver`,
-`refuse_method_name_clash`.
+`refuse_method_name_clash`, `refuse_datatype_constant`, `refuse_datatype_method`,
+`refuse_datatype_function_by_method`.
 
 ## Bounded newtypes
 
@@ -2549,7 +2550,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `datatype_record` | one constructor as a final class named after the type; fields, construction, nested pattern, equality |
 | `datatype_sealed` | several constructors as a sealed class, with and without a body; nullary subclasses; a field every constructor has; discriminators and their negation |
 | `datatype_generic` | generic datatypes and functions; explicit type arguments; `const` on closed nullary constructors; nested patterns |
-| `datatype_methods` | functions declared in a datatype as methods of an enum, a final class and a sealed class; `match this`; `this.` in front of a member with the name of a parameter, a let variable, a closure's variable or the accumulator; static functions, also of a generic datatype; loops on `this`, a for-in loop next to a field and a type parameter named `item` among them, and recursion on another value or at other type arguments; a private method; public methods on datatypes that are only provided; the export of a type that a public method uses, and none of one that a private method uses; a field with the name of a function, in a datatype without functions |
+| `datatype_methods` | functions declared in a datatype as methods of an enum, a final class and a sealed class; `match this`; `this.` in front of a member with the name of a parameter, a let variable, a pattern variable, a closure's variable or the accumulator; static functions, also of a generic datatype; loops on `this`, a for-in loop next to a field and a type parameter named `item` among them, and recursion on another value or at other type arguments; private methods, also with a precondition, a `nat` parameter or a `nat` in the datatype; public methods on datatypes that are only provided; the export of a type that a public method uses, and none of one that a private method uses; a field with the name of a function, in a datatype without functions |
 | `datatype_recursive` | recursive datatypes and functions; nested patterns; a pattern variable that would hide a function; a loop with an accumulator in a `switch` statement; recursion that stays, with its note; the export of `ValueSeq` |
 | `match_patterns` | literal, wildcard, binder, alternative, tuple and nested patterns; unused binders left out |
 | `booleans` | `&&`, `\|\|`, `!`, `==>`, `<==`, `<==>`; short-circuit order; negation of a length test |
@@ -2638,6 +2639,9 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_public_method_requires` | a public method with a precondition |
 | `refuse_public_method_nat_parameter` | a public method with a `nat` parameter |
 | `refuse_nat_receiver` | a public instance method on a datatype with a `nat` in a field; the static function next to it is accepted |
+| `refuse_datatype_constant` | constants in a datatype, reported once and not again where they are used |
+| `refuse_datatype_method` | a method with statements in a datatype that stays usable |
+| `refuse_datatype_function_by_method` | a function by method in a datatype, reported once and not again where it is called |
 | `refuse_method_name_clash` | every clash between a function declared in a datatype and another name, by position; also a hidden field against a private function, and the names that a class with methods hides from them |
 | `refuse_method_name_clash_field` | a method with the name of a field, with the whole message, as in the cases below |
 | `refuse_method_name_clash_object_member` | a method `toString` |
@@ -2646,6 +2650,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_method_name_clash_enum_member` | a method `values` on an enum |
 | `refuse_method_name_clash_declaration` | a method with the name of a function of the module |
 | `refuse_method_name_clash_hidden_function` | a field that would hide a function of the module from the methods |
+| `refuse_method_name_clash_hidden_by_member` | a function of the module that a member of the class, `hashCode`, would hide from the methods |
 | `refuse_method_name_clash_type_parameter` | a type parameter of a datatype with the name of a method |
 | `refuse_method_name_clash_type_parameters` | a type parameter of a method and one of its datatype with one Dart name |
 | `refuse_extern` | `{:extern}` |

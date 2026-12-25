@@ -184,6 +184,29 @@ sealed class const Size() {
   BigInt get amount;
 
   BigInt twice() => amount * BigInt.two;
+
+  BigInt plus(Size other) => switch (other) {
+    Small(:final amount) => this.amount - amount,
+    Large(:final amount, extra: final twice) =>
+      this.amount - amount + this.twice() * twice,
+  };
+
+  BigInt beyond(Size other) {
+    switch (other) {
+      case Small(:final amount):
+        final BigInt gap = this.amount - amount;
+        if (gap < BigInt.zero) {
+          return BigInt.zero;
+        }
+        return gap;
+      case Large(extra: final twice):
+        final BigInt gap = amount - twice;
+        if (gap < BigInt.zero) {
+          return this.twice();
+        }
+        return gap;
+    }
+  }
 }
 
 final class const Small(@override final BigInt amount) extends Size {
@@ -356,6 +379,30 @@ final class const Order(final BigInt amount, final BigInt fee) {
 
   ValueMap<String, BigInt> _parts() =>
       ValueMap<String, BigInt>({'amount': amount, 'fee': fee});
+
+  BigInt shares(BigInt count) => count <= BigInt.zero
+      ? BigInt.zero
+      : _share(count) + _repeated(BigInt.from(3));
+
+  BigInt _share(BigInt count) => amount.euclideanDiv(count);
+
+  BigInt _repeated(BigInt times) => fee * times;
+}
+
+final class const Shelf(final BigInt count) {
+  @override
+  bool operator ==(Object other) => other is Shelf && other.count == count;
+
+  @override
+  int get hashCode => Object.hash(Shelf, count);
+
+  @override
+  String toString() => 'Shelf($count)';
+
+  static BigInt leftOf(BigInt count) =>
+      count < BigInt.zero ? BigInt.zero : Shelf(count)._left();
+
+  BigInt _left() => count + BigInt.one;
 }
 
 final class const Stock._(final ValueSeq<String> _names) {

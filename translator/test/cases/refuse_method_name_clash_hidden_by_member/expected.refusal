@@ -1,0 +1,2 @@
+input.dfy(4,
+Dart backend: unsupported name 'hashCode': the member 'hashCode' of the class of datatype 'Crate' would hide the function 'HashCode' from the functions of the datatype; rename the function

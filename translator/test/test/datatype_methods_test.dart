@@ -99,6 +99,16 @@ void main() {
       expect(methods.Result.nest<String>('a', methods.Steps(5)), 0);
     });
 
+    test('read a field next to a pattern variable of the same name', () {
+      final size = methods.Small(big(10));
+      expect(size.plus(methods.Small(big(3))), big(7));
+      expect(size.plus(methods.Large(big(3), big(2))), big(47));
+      expect(size.beyond(methods.Small(big(3))), big(7));
+      expect(size.beyond(methods.Small(big(11))), BigInt.zero);
+      expect(size.beyond(methods.Large(big(1), big(4))), big(6));
+      expect(size.beyond(methods.Large(big(1), big(12))), big(20));
+    });
+
     test('read a field that every constructor has', () {
       expect(methods.Small(big(3)).twice(), big(6));
       expect(methods.Large(big(4), big(1)).twice(), big(8));
@@ -170,6 +180,13 @@ void main() {
   group('methods with an export set', () {
     test('call a private method', () {
       expect(methods.Order(big(2), big(3)).due(), big(5));
+    });
+
+    test('call private methods that are not total', () {
+      expect(methods.Order(big(7), big(2)).shares(big(2)), big(9));
+      expect(methods.Order(big(7), big(2)).shares(big(-1)), BigInt.zero);
+      expect(methods.Shelf.leftOf(big(4)), big(5));
+      expect(methods.Shelf.leftOf(big(-4)), BigInt.zero);
     });
 
     test('read the hidden fields of a class', () {

@@ -91,6 +91,24 @@ module Methods {
   datatype Size = Small(amount: int) | Large(amount: int, extra: int) {
     function Twice(): int { amount * 2 }
 
+    // A pattern variable is in scope in its own case: here with the name of a field and of a method.
+    function Plus(other: Size): int {
+      match other
+      case Small(amount) => this.amount - amount
+      case Large(amount, twice) => this.amount - amount + Twice() * twice
+    }
+
+    // The same in a switch statement, and no longer in the case after it.
+    function Beyond(other: Size): int {
+      match other
+      case Small(amount) =>
+        var gap := this.amount - amount;
+        if gap < 0 then 0 else gap
+      case Large(_, twice) =>
+        var gap := amount - twice;
+        if gap < 0 then Twice() else gap
+    }
+
     lemma Same() ensures this.amount == amount { }
 
     ghost predicate Valid() { amount > 0 }
@@ -172,13 +190,31 @@ module Methods {
 // The export set names each function of a datatype by itself, also where it hides the datatype.
 module Depot {
   export
-    reveals Order
-    provides Order.Due, Stock, Stock.Of, Stock.Count, Stock.Holds, Stock.With, Stock.Merged, Phase, Phase.First, Phase.Toggled, Phase.IsIdle
+    reveals Order, Shelf
+    provides Order.Due, Order.Shares, Shelf.LeftOf, Stock, Stock.Of, Stock.Count, Stock.Holds, Stock.With, Stock.Merged, Phase, Phase.First, Phase.Toggled, Phase.IsIdle
 
   datatype Order = Order(amount: int, fee: int) {
     function Due(): int { Parts()["amount"] + Parts()["fee"] }
 
     function Parts(): map<string, int> { map["amount" := amount, "fee" := fee] }
+
+    function Shares(count: int): int { if count <= 0 then 0 else Share(count) + Repeated(3) }
+
+    // Dart cannot call these two, so they need not be total.
+    function Share(count: int): int
+      requires count != 0
+    {
+      amount / count
+    }
+
+    function Repeated(times: nat): int { fee * times }
+  }
+
+  // Nor does the nat in the field matter for a method that Dart cannot call.
+  datatype Shelf = Shelf(count: nat) {
+    static function LeftOf(count: int): int { if count < 0 then 0 else Shelf(count).Left() }
+
+    function Left(): int { count + 1 }
   }
 
   datatype Stock = Stock(names: seq<string>) {
