@@ -14,7 +14,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-set-is-collected-in-a-loop-unless-the-call-is-on-the-left-of-a-union
   bead: "dfd-f2j"
   legacy-id: null
 ---
