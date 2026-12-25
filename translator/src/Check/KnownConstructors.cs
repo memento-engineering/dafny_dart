@@ -6,8 +6,9 @@ namespace DafnyDart.Check;
 
 /// <summary>
 /// A variable or <c>this</c>, followed by zero or more reads of hidden fields. These are what Dart gives a
-/// narrower type after a test, except for <c>this</c> itself, which always keeps its type. It does so for a private final field and not for a public one, so a field of a
-/// datatype that Dart callers can look into is never part of a place, and neither is a tuple component.
+/// narrower type after a test, except for <c>this</c> itself, which always keeps its type. It does so for
+/// a private final field and not for a public one, so a field of a datatype that Dart callers can look
+/// into is never part of a place, and neither is a tuple component.
 /// </summary>
 /// <param name="Variable">Where the place starts, or null when it starts at <c>this</c>.</param>
 /// <param name="Owner">The place whose field this is, or null for the start itself.</param>
@@ -32,7 +33,7 @@ public sealed record Learned(ImmutableHashSet<KnownConstructor>? WhenTrue, Immut
 /// <summary>
 /// Follows Dart's type promotion. After <c>option is Some&lt;T&gt;</c> Dart gives the variable the type
 /// <c>Some&lt;T&gt;</c>, and from there on a <c>None()</c> case is dead code and a switch statement over the
-/// variable no longer counts as exhaustive. The same holds for a hidden field of a variable, and for an
+/// variable no longer counts as exhaustive. The same holds for a hidden field of a variable or of <c>this</c>, and for an
 /// expression whose Dart type is the class of one constructor from the start, such as
 /// <c>Some&lt;T&gt;(x)</c>.
 /// </summary>

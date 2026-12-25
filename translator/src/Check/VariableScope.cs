@@ -15,8 +15,8 @@ public sealed class VariableScope {
   private readonly string? accumulator;
 
   /// <summary>
-  /// Creates the scope of a function with the type parameters it can name and its compiled parameters. The variable
-  /// that a loop collects in is a variable of the function too.
+  /// Creates the scope of a function with the type parameters it can name and its compiled parameters.
+  /// The variable that a loop collects in is a variable of the function too.
   /// </summary>
   public VariableScope(Function function, NameTable names, Refusals refusals, bool hasAccumulator) {
     this.names = names;
