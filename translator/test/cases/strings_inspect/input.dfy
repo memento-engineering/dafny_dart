@@ -48,7 +48,7 @@ module Characters {
     reveals Option
     provides At, HasSlash, LacksSlash, HasEmoji, Bracketed, Shown, Written, Marks,
       IsDigit, IsInside, IsSpace, NotSpace, LettersOf, OnlyVowels, AnyVowel, Consonants,
-      Names, NameOf, FirstOf, FirstOrDash, LaterOf
+      Names, NameOf, FirstOf, FirstOrDash, LaterOf, IsAllSpaces
 
   datatype Option<T> = None | Some(value: T)
 
@@ -127,6 +127,62 @@ module Characters {
 
   // The sequence stays inside, so it is a ValueSeq<int> and never a string.
   function Later<T>(first: T, second: T): T { [first, second][1] }
+
+  // A loop over a string keeps the while form, where one over a sequence is a for-in loop.
+  predicate IsAllSpaces(text: string)
+    decreases |text|
+  {
+    if |text| == 0 then true
+    else if text[0] != ' ' then false
+    else IsAllSpaces(text[1..])
+  }
+}
+
+// Generic code that takes a character, or something that holds characters.
+module Generics {
+  export
+    reveals Traced, Box, Held, Initial
+    provides Kept, TracedOf, FirstPair, BoxedPairs, HeldOf, Held.Get, Held.Listed, GotOf, ListedOf, HasDash
+
+  // A ghost sequence is not in the Dart, so it does not count.
+  datatype Traced<T> = Traced(item: T, ghost seen: seq<T>)
+
+  function Keep<T>(item: T, ghost seen: seq<T>): T { item }
+
+  function Kept(text: string): char { if |text| == 0 then ' ' else Keep(text[0], text) }
+
+  function TracedOf(text: string): Traced<char> { Traced(Kept(text), text) }
+
+  // A sequence of pairs of characters is no string.
+  datatype Box<T> = Box(items: seq<T>)
+
+  function HeadOf<T>(items: seq<T>, fallback: T): T { if |items| == 0 then fallback else items[0] }
+
+  function Pairs(text: string): seq<(char, char)> { if |text| < 2 then [] else [(text[0], text[1])] }
+
+  function FirstPair(text: string): (char, char) { HeadOf(Pairs(text), ('-', '-')) }
+
+  function BoxedPairs(text: string): Box<(char, char)> { Box(Pairs(text)) }
+
+  // One method holds a sequence. That keeps char out of its calls and not out of the datatype.
+  datatype Held<T> = Held(item: T) {
+    function Get(): T { item }
+
+    function Listed(): seq<T> { [item] }
+  }
+
+  function HeldOf(text: string): Held<char> { Held(Kept(text)) }
+
+  function GotOf(text: string): char { HeldOf(text).Get() }
+
+  function ListedOf(text: string): seq<string> { Held(text).Listed() }
+
+  // A private method may be called on a value with a character, and take one.
+  datatype Initial = Initial(mark: char) {
+    predicate Shows(c: char) { mark == c }
+  }
+
+  predicate HasDash(text: string) { Initial(Kept(text)).Shows('-') }
 }
 
 // Its synonym of char is only a name to other modules.

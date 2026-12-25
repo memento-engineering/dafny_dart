@@ -16,6 +16,13 @@ module Generic {
 
   function Size<T(==)>(pair: (int, set<seq<T>>)): int { pair.0 + |pair.1| }
 
+  // The methods are judged by themselves, so Cell<char> is accepted.
+  datatype Cell<T> = Cell(item: T) {
+    function Listed(): seq<T> { [item] }
+
+    static function Of(items: seq<T>, fallback: T): Cell<T> { Cell(Head(items, fallback)) }
+  }
+
   function First(text: string): char {
     Head(text, ' ') // refused
   }
@@ -42,5 +49,13 @@ module Generic {
 
   function Sized(text: string): int {
     Size((1, {text})) // refused
+  }
+
+  function Single(cell: Cell<bool>): string {
+    Cell(if cell.item then 'y' else 'n').Listed() // refused
+  }
+
+  function Celled(text: string): Cell<char> {
+    Cell.Of(text, ' ') // refused
   }
 }

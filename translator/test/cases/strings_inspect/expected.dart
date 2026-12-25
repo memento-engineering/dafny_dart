@@ -177,6 +177,97 @@ int laterOf(ValueString text) =>
 
 T _later<T>(T first, T second) => ValueSeq<T>([first, second])[1];
 
+bool isAllSpaces(ValueString text) {
+  while (true) {
+    if (text.isEmpty) {
+      return true;
+    }
+    if (text[0] != 0x20) {
+      return false;
+    }
+    text = text.sublist(1);
+  }
+}
+
+final class const Traced<T>(final T item) {
+  @override
+  bool operator ==(Object other) =>
+      other is Traced<Object?> && other.item == item;
+
+  @override
+  int get hashCode => Object.hash(Traced, item);
+
+  @override
+  String toString() => 'Traced($item)';
+}
+
+T _keep<T>(T item) => item;
+
+int kept(ValueString text) => text.isEmpty ? 0x20 : _keep<int>(text[0]);
+
+Traced<int> tracedOf(ValueString text) => Traced<int>(kept(text));
+
+final class const Box<T>(final ValueSeq<T> items) {
+  @override
+  bool operator ==(Object other) =>
+      other is Box<Object?> && other.items == items;
+
+  @override
+  int get hashCode => Object.hash(Box, items);
+
+  @override
+  String toString() => 'Box($items)';
+}
+
+T _headOf<T>(ValueSeq<T> items, T fallback) =>
+    items.isEmpty ? fallback : items[0];
+
+ValueSeq<(int, int)> _pairs(ValueString text) =>
+    text.length < 2 ? .empty() : ValueSeq<(int, int)>([(text[0], text[1])]);
+
+(int, int) firstPair(ValueString text) =>
+    _headOf<(int, int)>(_pairs(text), (0x2D /* - */, 0x2D /* - */));
+
+Box<(int, int)> boxedPairs(ValueString text) => Box<(int, int)>(_pairs(text));
+
+final class const Held<T>(final T item) {
+  @override
+  bool operator ==(Object other) =>
+      other is Held<Object?> && other.item == item;
+
+  @override
+  int get hashCode => Object.hash(Held, item);
+
+  @override
+  String toString() => 'Held($item)';
+
+  T get() => item;
+
+  ValueSeq<T> listed() => ValueSeq<T>([item]);
+}
+
+Held<int> heldOf(ValueString text) => Held<int>(kept(text));
+
+int gotOf(ValueString text) => heldOf(text).get();
+
+ValueSeq<ValueString> listedOf(ValueString text) =>
+    Held<ValueString>(text).listed();
+
+final class const Initial(final int mark) {
+  @override
+  bool operator ==(Object other) => other is Initial && other.mark == mark;
+
+  @override
+  int get hashCode => Object.hash(Initial, mark);
+
+  @override
+  String toString() => 'Initial($mark)';
+
+  bool _shows(int c) => mark == c;
+}
+
+bool hasDash(ValueString text) => Initial(kept(text))._shows(0x2D /* - */);
+
 typedef Mark = int;
 
 Mark firstOr(ValueString text) => text.isEmpty ? 0x2D /* - */ : text[0];

@@ -37,6 +37,17 @@ module Letters {
     pair.0
   }
 
+  // The value that a method is called on counts as a parameter. A string in it is no character.
+  datatype Label = Label(text: string, mark: char) {
+    function Shown(): string { text } // refused
+
+    static function Of(sign: char): Label { Label("", sign) } // refused
+  }
+
+  datatype Name = Name(text: string) {
+    function Full(): string { text }
+  }
+
   function First(text: string): char {
     if text == "" then ' ' else text[0]
   }

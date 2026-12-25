@@ -142,6 +142,39 @@ void main() {
     expect(inspect.laterOf(text('a')), 0x20);
   });
 
+  group('generic code', () {
+    test('may hold a ghost sequence of characters', () {
+      expect(inspect.kept(text('$emoji!')), 0x1F600);
+      expect(inspect.tracedOf(text('$emoji!')), const inspect.Traced(0x1F600));
+    });
+
+    test('holds a sequence of pairs of characters', () {
+      expect(inspect.firstPair(text('$emoji!')), (0x1F600, 0x21));
+      expect(inspect.firstPair(text(emoji)), (0x2D, 0x2D));
+      expect(
+        inspect.boxedPairs(text('$emoji!')),
+        inspect.Box(ValueSeq<(int, int)>([(0x1F600, 0x21)])),
+      );
+    });
+
+    test('has methods that a character can reach', () {
+      expect(inspect.heldOf(text(emoji)), const inspect.Held<int>(0x1F600));
+      expect(inspect.gotOf(text(emoji)), 0x1F600);
+      expect(
+        inspect.listedOf(text(emoji)),
+        ValueSeq<ValueString>([text(emoji)]),
+      );
+      expect(inspect.hasDash(text('-$emoji')), isTrue);
+      expect(inspect.hasDash(text('$emoji-')), isFalse);
+    });
+  });
+
+  test('a loop over a string looks at every character', () {
+    expect(inspect.isAllSpaces(text('')), isTrue);
+    expect(inspect.isAllSpaces(text('   ')), isTrue);
+    expect(inspect.isAllSpaces(text('  $emoji')), isFalse);
+  });
+
   group('a conversion of a character', () {
     test('to and from int gives the scalar value', () {
       expect(inspect.codeAt(text(emoji), BigInt.zero), BigInt.from(0x1F600));

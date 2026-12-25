@@ -4,9 +4,13 @@ input.dfy(24,
 input.dfy(28,
 input.dfy(32,
 input.dfy(36,
+input.dfy(42,
+input.dfy(44,
 Dart backend: unsupported parameter 'letter' of public function 'Doubled': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
 Dart backend: unsupported parameter 'letters' of public function 'Holds': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
 Dart backend: unsupported parameter 'token' of public function 'IsWord': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
 Dart backend: unsupported parameter 'named' of public function 'Named': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
 Dart backend: unsupported parameter 'mark' of public function 'Marked': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
 Dart backend: unsupported parameter 'pair' of public function 'Paired': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
+Dart backend: unsupported receiver of public function 'Shown' of datatype 'Label': the datatype contains char, and a Dart caller could hand over a value with an int that is no Unicode scalar value; use string in the field, or make the function private
+Dart backend: unsupported parameter 'sign' of public function 'Of': its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, or make the function private
