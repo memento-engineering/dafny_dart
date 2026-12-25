@@ -26,6 +26,12 @@ public static class Datatypes {
   /// </summary>
   public const string NullableAttribute = "dart_nullable";
 
+  /// <summary>The Dart name of the constructor that a marked datatype gets, from a nullable value.</summary>
+  public const string FromNullable = "fromNullable";
+
+  /// <summary>The Dart name of the getter that a marked datatype gets, to a nullable value.</summary>
+  public const string OrNull = "orNull";
+
   /// <summary>Whether the author marked the datatype with <see cref="NullableAttribute"/>.</summary>
   public static bool IsNullable(DatatypeDecl datatype) => Attributes.Contains(datatype.Attributes, NullableAttribute);
 
