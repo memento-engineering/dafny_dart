@@ -126,19 +126,20 @@ if [ -z "$filter" ]; then
     failed=$((failed + 1))
   fi
 
-  # --code-points is no option of Dafny, so it works on either side of one, and the header shows both.
+  # --code-points is no option of Dafny, so it works on either side of one. The header shows both, the
+  # strings right after the version of Dafny and the missing proof after them.
   any_place="$work/code_points_any_place"
   rm -rf "$any_place" && mkdir -p "$any_place"
+  any_place_header=$'// Strings: code points\n// NOT VERIFIED: the proof was skipped with --no-verify\n//'
   if "$root/tool/translate.sh" "$root/translator/test/shared/unproved.dfy" "$any_place/before" --code-points --no-verify \
       >"$any_place/log" 2>&1 \
     && "$root/tool/translate.sh" "$root/translator/test/shared/unproved.dfy" "$any_place/after" --no-verify --code-points \
       >>"$any_place/log" 2>&1 \
     && cmp "$any_place/before.dart" "$any_place/after.dart" >>"$any_place/log" 2>&1 \
-    && grep -qx '// Strings: code points' "$any_place/before.dart" \
-    && grep -qx '// NOT VERIFIED: the proof was skipped with --no-verify' "$any_place/before.dart"; then
+    && [ "$(grep -A 3 '^// Dafny: ' "$any_place/before.dart" | tail -n +2)" = "$any_place_header" ]; then
     echo "pass code_points_any_place"
   else
-    echo "FAIL code_points_any_place"; cat "$any_place/log"
+    echo "FAIL code_points_any_place"; cat "$any_place/log"; head -n 9 "$any_place/before.dart"
     failed=$((failed + 1))
   fi
 fi
