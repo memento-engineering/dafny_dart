@@ -77,7 +77,9 @@ public sealed partial class ExpressionEmitter {
       ExistsExpr => "any",
       _ => throw Unsupported(quantifier),
     };
-    return Source(range).Dot($"{method}(({names.Local(range.Variable)}) => {Value(quantifier.Term).Text})");
+    var variable = names.Local(range.Variable);
+    var term = scope.With([variable], () => Value(quantifier.Term));
+    return Source(range).Dot($"{method}(({variable}) => {term.Text})");
   }
 
   private DartExpr Comprehension(SetComprehension comprehension) {
@@ -85,11 +87,11 @@ public sealed partial class ExpressionEmitter {
       throw Unsupported(comprehension);
     }
 
-    var condition = range.Conditions.Count == 0
-      ? ""
-      : $"if ({range.Conditions.Select(Value).Aggregate((a, b) => DartExpr.Binary(a, "&&", b, Emit.Binding.And)).Text}) ";
     var variable = erasure.IsUsed(range.Variable) ? names.Local(range.Variable) : "_";
-    return DartExpr.Primary($"{types.Derived(comprehension.Type)}([for (final {variable} in "
-      + $"{Source(range).Text}) {condition}{Value(comprehension.Term).Text}])");
+    var element = scope.With([variable], () => (range.Conditions.Count == 0
+      ? ""
+      : $"if ({range.Conditions.Select(Value).Aggregate((a, b) => DartExpr.Binary(a, "&&", b, Emit.Binding.And)).Text}) ")
+      + Value(comprehension.Term).Text);
+    return DartExpr.Primary($"{types.Derived(comprehension.Type)}([for (final {variable} in {Source(range).Text}) {element}])");
   }
 }

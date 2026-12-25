@@ -18,13 +18,17 @@ public sealed class FunctionEmitter {
     this.docs = docs;
   }
 
-  /// <summary>Returns the top-level Dart function.</summary>
+  /// <summary>
+  /// Returns the Dart function: a top-level one, or for a function declared in a datatype a method, which
+  /// is static when the Dafny says so.
+  /// </summary>
   public string Emit(Function function) {
     var body = new Body(names, types, function);
     var parameters = new ParameterEmitter(names, types)
       .List(function.Ins.Where(p => !p.IsGhost), p => ("", $"{types.Written(p.Type)} {names.Local(p)}"));
-    return $"{Doc(function, body.IsRecursive)}{types.Written(function.ResultType)} {names.Of(function)}"
-      + $"{types.Parameters(function.TypeArgs)}({parameters}) {body.Emit()}";
+    var modifier = Members.IsStatic(function) ? "static " : "";
+    return $"{Doc(function, body.IsRecursive)}{modifier}{types.Written(function.ResultType)} {names.Of(function)}"
+      + $"{types.Parameters(Members.TypeParameters(function))}({parameters}) {body.Emit()}";
   }
 
   private string Doc(Function function, bool isRecursive) {
@@ -38,6 +42,7 @@ public sealed class FunctionEmitter {
     private readonly TypeEmitter types;
     private readonly Function function;
     private readonly Erasure erasure;
+    private readonly LocalScope scope = new();
     private readonly ExpressionEmitter expressions;
 
     public Body(NameTable names, TypeEmitter types, Function function) {
@@ -45,7 +50,7 @@ public sealed class FunctionEmitter {
       this.types = types;
       this.function = function;
       erasure = new Erasure(function);
-      expressions = new ExpressionEmitter(names, types, erasure);
+      expressions = new ExpressionEmitter(names, types, erasure, scope);
     }
 
     public bool IsRecursive => erasure.IsRecursive;
@@ -53,11 +58,35 @@ public sealed class FunctionEmitter {
     private Accumulation Accumulation => erasure.Loop?.Accumulation ?? Accumulation.None;
 
     public string Emit() {
+      var declared = function.Ins.Where(p => !p.IsGhost).Select(names.Local).Concat(function.TypeArgs.Select(names.Of));
+      return scope.With(erasure.Loop is { HasAccumulator: true } ? declared.Append(names.Accumulator) : declared, Whole);
+    }
+
+    private string Whole() {
       var body = function.Body!;
-      return erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Statements(body, isLast: true)}}}\n}}"
-        : erasure.NeedsStatements(body) ? $"{{\n{Statements(body, isLast: true)}}}"
+      return erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Block(body, isLast: true)}}}\n}}"
+        : erasure.NeedsStatements(body) ? $"{{\n{Block(body, isLast: true)}}}"
         : $"=> {expressions.Value(body, function.ResultType).Text};";
     }
+
+    // The statements of a Dart block of their own.
+    private string Block(Expression expr, bool isLast) => scope.With(DeclaredIn(expr), () => Statements(expr, isLast));
+
+    // The variables that Statements declares directly in the block, and not in a block inside it.
+    private IEnumerable<string> DeclaredIn(Expression expr) {
+      expr = erasure.Strip(expr);
+      return expr switch {
+        LetExpr let => let.LHSs.Where(pattern => !erasure.IsDropped(pattern)).SelectMany(Bound).Concat(DeclaredIn(let.Body)),
+        ITEExpr conditional => DeclaredIn(conditional.Els),
+        BinaryExpr when erasure.Loop?.Split(expr) is { } operands => DeclaredIn(operands.Tail),
+        _ => [],
+      };
+    }
+
+    private IEnumerable<string> Bound(CasePattern<BoundVar> pattern) =>
+      pattern.Var != null
+        ? [names.Local(pattern.Var)]
+        : pattern.Arguments!.Where(argument => !erasure.IsDropped(argument)).SelectMany(Bound);
 
     // Every path through the result ends in a return, or in a loop with the next step, which is why an
     // `if` needs no `else`. The last statement of a loop body is followed by the next step anyway.
@@ -69,11 +98,12 @@ public sealed class FunctionEmitter {
             .Select(pair => $"final {Declared(pair.First)} = {expressions.Value(pair.Second, pair.First.Var?.Type).Text};\n");
           return string.Concat(finals) + Statements(let.Body, isLast);
         case ITEExpr conditional:
-          return $"if ({expressions.Value(conditional.Test).Text}) {{\n{Statements(conditional.Thn, isLast: false)}}}\n"
+          return $"if ({expressions.Value(conditional.Test).Text}) {{\n{Block(conditional.Thn, isLast: false)}}}\n"
             + Statements(conditional.Els, isLast);
         case NestedMatchExpr match when erasure.NeedsStatements(match):
           var cases = match.Cases
-            .Select(c => $"case {expressions.Pattern(c.Pat, match.Source.Type)}:\n{Statements(c.Body, isLast: false)}");
+            .Select(c => $"case {expressions.Pattern(c.Pat, match.Source.Type)}:\n"
+              + scope.With(expressions.Bound(c.Pat), () => Block(c.Body, isLast: false)));
           return $"switch ({expressions.Value(match.Source).Text}) {{\n{string.Concat(cases)}}}\n";
         case FunctionCallExpr call when erasure.Loop is { } loop && loop.IsCall(call):
           return NextStep(call) + (isLast ? "" : "continue;\n");
