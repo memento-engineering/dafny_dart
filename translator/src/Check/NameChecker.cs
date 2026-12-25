@@ -63,7 +63,7 @@ public sealed class NameChecker {
             continue;
           }
 
-          var name = NameRules.Plain(NameRules.LowerCamel(ctor.Name));
+          var name = NameRules.Plain(NameRules.LowerCamel(ctor.Name), program.CodePoints);
           if (NameRules.IsEnumMember(name) || name == TopLevelName(datatype.Name, program.IsPublic(datatype))) {
             Refuse(ctor.NameNode.Origin, name, "a Dart enum cannot have a value of this name; rename the constructor");
           } else if (!taken.Add(name)) {
@@ -95,13 +95,14 @@ public sealed class NameChecker {
 
   private const string NoTypeName = "no type of the Dart library can have this name; rename it, with a capital first letter";
 
-  private static string TopLevelName(string name, bool isPublic) => NameRules.Plain(isPublic ? name : "_" + name);
+  private string TopLevelName(string name, bool isPublic) =>
+    NameRules.Plain(isPublic ? name : "_" + name, program.CodePoints);
 
   private void CheckTypeParameters(List<TypeParameter> parameters) {
     var taken = new HashSet<string>();
     foreach (var parameter in parameters) {
       var origin = parameter.NameNode.Origin;
-      var name = NameTable.Of(parameter);
+      var name = names.Of(parameter);
       if (parameter.Name.StartsWith('_')) {
         Refuse(origin, parameter.Name, "Dafny made up this type parameter for a type written without its arguments; write them out");
       } else if (RefusesSpelling(parameter.Name, origin)) {
@@ -117,7 +118,7 @@ public sealed class NameChecker {
   }
 
   private void CheckFields(DatatypeCtor ctor, HashSet<string> types) {
-    var taken = ctor.EnclosingDatatype!.TypeArgs.Select(NameTable.Of).ToHashSet();
+    var taken = ctor.EnclosingDatatype!.TypeArgs.Select(names.Of).ToHashSet();
     foreach (var field in Datatypes.CompiledFields(ctor)) {
       if (RefusesSpelling(field.Name, field.Origin)) {
         continue;

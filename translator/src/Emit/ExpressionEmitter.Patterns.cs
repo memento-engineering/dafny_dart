@@ -13,7 +13,7 @@ public sealed partial class ExpressionEmitter {
     switch (pattern) {
       case DisjunctivePattern either:
         return string.Join(" || ", either.Alternatives.Select(alternative => Pattern(alternative, type, place)));
-      case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal }:
+      case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal } when !types.CodePoints:
         return StringLiteral.Of(literal);
       case LitPattern { OptimisticallyDesugaredLit.Value: bool value }:
         return value ? "true" : "false";

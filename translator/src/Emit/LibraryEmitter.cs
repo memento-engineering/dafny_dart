@@ -16,7 +16,7 @@ public sealed class LibraryEmitter {
   public LibraryEmitter(CompiledProgram program, NameTable names) {
     this.program = program;
     this.names = names;
-    types = new TypeEmitter(names);
+    types = new TypeEmitter(names, program.CodePoints);
     docs = new DocComments(program.Program.Options, names);
   }
 
@@ -55,6 +55,8 @@ public sealed class LibraryEmitter {
 
   private string Header() {
     var source = System.IO.Path.GetFileName(program.Program.Compilation.RootSourceUris[0].LocalPath);
+    // The source does not show the choice, so the file has to.
+    var strings = program.CodePoints ? "// Strings: code points\n" : "";
     // Dafny prints it once and forgets it; the file has to say so for as long as it exists.
     var unverified = program.IsVerified ? "" : "// NOT VERIFIED: the proof was skipped with --no-verify\n";
     return $"""
@@ -63,7 +65,7 @@ public sealed class LibraryEmitter {
       // Source: {source}
       // Translator: dafny_dart {Pins.Translator}
       // Dafny: {Pins.Dafny}
-      {unverified}//
+      {strings}{unverified}//
       // ignore_for_file: prefer_interpolation_to_compose_strings
       """;
   }

@@ -16,7 +16,8 @@ register:
   updates:
     - "the-library-exports-exactly-the-runtime-types-its-signatures-use"
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-option-code-points-makes-every-string-of-a-library-a-value-string
   bead: "dfd-itu"
   legacy-id: null
 ---

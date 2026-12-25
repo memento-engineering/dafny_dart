@@ -32,7 +32,7 @@ public sealed partial class ExpressionEmitter {
   public DartExpr Value(Expression expr, Type? place) {
     expr = erasure.Strip(expr);
     return Real(expr) ?? Arithmetic(expr) ?? expr switch {
-      StringLiteralExpr literal => DartExpr.Primary(StringLiteral.Of(literal)),
+      StringLiteralExpr literal => String(literal, place),
       LiteralExpr { Value: bool value } => DartExpr.Primary(value ? "true" : "false"),
       IdentifierExpr id => DartExpr.Primary(names.Local(id.Var)),
       UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.BoolNot } not => Not(not.E),
@@ -153,7 +153,7 @@ public sealed partial class ExpressionEmitter {
       return DartExpr.Primary(EnumValue(ctor, place));
     }
 
-    var arguments = Arguments(ctor.Formals, value.Arguments, NameTable.FieldArgument);
+    var arguments = Arguments(ctor.Formals, value.Arguments, names.FieldArgument);
     var isConst = arguments == "" && !inConstant && Constants.IsClosed(value.Type);
     var name = names.Of(shape == DatatypeShape.Record ? datatype : ctor);
     var constructor = shape == DatatypeShape.Record && names.IsProvidedOnly(datatype) ? "._" : "";

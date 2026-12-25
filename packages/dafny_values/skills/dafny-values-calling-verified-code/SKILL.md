@@ -72,8 +72,8 @@ them, so importing the package is often enough. Depend on `dafny_values` yoursel
 
 ### Text as ValueString
 
-A signature that shows `ValueString` comes from a library translated with its strings as Unicode
-scalar values. The translator does not emit such a library yet.
+A signature that shows `ValueString` comes from a library translated with `--code-points`, which
+writes every string as Unicode scalar values. Its header says `// Strings: code points`.
 
 - **Convert once, at the boundary.** Use `ValueString(text)` on the way in and `.toString()` on
   the way out.

@@ -127,9 +127,9 @@ public sealed class ExpressionChecker {
     }
   }
 
-  // The keys that are constants in the Dart as well. A number is not one there.
+  // The keys that are constants in the Dart as well. A number is not one there, and neither is a ValueString.
   private string? Constant(Expression expr) => erasure.Strip(expr) switch {
-    StringLiteralExpr literal => Emit.StringLiteral.Of(literal),
+    StringLiteralExpr literal => program.CodePoints ? null : Emit.StringLiteral.Of(literal),
     LiteralExpr { Value: bool value } => value.ToString(),
     DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } tuple =>
       tuple.Arguments.Select(Constant).ToList() is var parts && !parts.Contains(null) ? $"({string.Join(", ", parts)})" : null,
@@ -194,7 +194,9 @@ public sealed class ExpressionChecker {
     }
   }
 
-  private const string StringReason = "Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units";
+  private string StringReason => program.CodePoints
+    ? "with --code-points only literals, ==, != and + are compiled on a string, and taking one apart is deferred"
+    : "Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units";
 
   private void VisitBinary(BinaryExpr binary) {
     switch (binary.ResolvedOp) {
@@ -471,6 +473,10 @@ public sealed class ExpressionChecker {
         break;
       case LitPattern literal when TypeFacts.IsReal(type):
         refusals.Add(literal.Origin, "literal pattern", "a Rational is no Dart constant; compare with if");
+        break;
+      case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr } literal when program.CodePoints:
+        refusals.Add(literal.Origin, "literal pattern",
+          "with --code-points a string is a ValueString, which is no Dart constant; compare with if");
         break;
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr or { Value: bool or BigInteger } }:
         break;

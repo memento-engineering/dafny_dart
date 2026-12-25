@@ -16,6 +16,7 @@ register:
   obsoleted-by: null
   updated-by:
     - dafnys-real-is-translated-to-rational-and-stays-exact
+    - the-option-code-points-makes-every-string-of-a-library-a-value-string
   bead: "dfd-046"
   legacy-id: null
 ---
