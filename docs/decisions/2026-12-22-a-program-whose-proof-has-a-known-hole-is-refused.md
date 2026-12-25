@@ -18,7 +18,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - a-datatype-marked-dart-nullable-has-two-members-for-nullable-dart-values
   bead: "dfd-pw8"
   legacy-id: null
 ---

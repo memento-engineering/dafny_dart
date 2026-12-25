@@ -49,10 +49,40 @@ public sealed class DatatypeEmitter {
     var members = Datatypes.CompiledFields(datatype.Ctors[0])
       .Where(field => Datatypes.IsInEveryConstructor(datatype, field.Name))
       .Select(field => $"{docs.Of(field)}{types.Written(field.Type)} get {names.Field(datatype, field)};")
+      .Concat(NullableMembers(datatype))
       .Concat(Methods(datatype))
       .ToList();
     return $"{docs.Of(datatype)}sealed class const {name}{types.Parameters(datatype.TypeArgs)}()"
       + (members.Count == 0 ? ";" : $" {Body(members)}");
+  }
+
+  // The two members that the Dafny does not declare: the conversions from and to a nullable value, which
+  // Dafny cannot express, on a datatype that its author marked. Only Dart callers use them.
+  private IEnumerable<string> NullableMembers(IndDatatypeDecl datatype) {
+    if (!Datatypes.IsNullable(datatype)) {
+      return [];
+    }
+
+    // The checker accepts the mark only on a datatype with two constructors, one of them with one field.
+    var some = datatype.Ctors.Single(ctor => Datatypes.CompiledFields(ctor).Any());
+    var none = datatype.Ctors.Single(ctor => ctor != some);
+    var field = Datatypes.CompiledFields(some).Single();
+    var type = types.Written(field.Type);
+    var arguments = types.Parameters(datatype.TypeArgs);
+    // No type and no type parameter can be named `value`, so the parameter hides nothing.
+    var argument = field.IsNameOnly ? $"{names.FieldArgument(field)}: value" : "value";
+    var empty = $"{(arguments == "" ? "const " : "")}{names.Of(none)}{arguments}()";
+    var name = names.Field(datatype, field);
+    var cases = datatype.Ctors.Select(ctor => ctor == some
+      ? $"{names.Of(some)}(:final {name}) => {name},\n"
+      : $"{names.Of(none)}() => null,\n");
+    return [
+      $"/// Returns [{names.Of(none)}] for null, and a [{names.Of(some)}] of any other value.\n"
+        + $"factory {names.Of(datatype)}.{Datatypes.FromNullable}({type}? value) => "
+        + $"value == null ? {empty} : {names.Of(some)}{arguments}({argument});",
+      $"/// The value of a [{names.Of(some)}], or null for [{names.Of(none)}].\n"
+        + $"{type}? get {Datatypes.OrNull} => switch (this) {{\n{string.Concat(cases)}}};",
+    ];
   }
 
   private string FinalClass(IndDatatypeDecl datatype, DatatypeCtor ctor, string name, string parent,

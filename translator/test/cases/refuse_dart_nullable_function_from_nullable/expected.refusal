@@ -1,0 +1,2 @@
+input.dfy(6,
+Dart backend: unsupported name 'fromNullable': the member 'fromNullable' that {:dart_nullable} gives datatype 'Option' would hide 'FromNullable', a declaration of the Dart library, inside its class; rename 'FromNullable'
