@@ -158,8 +158,9 @@ final class _Branch extends _Node {
       ]);
     }
     return _Branch(bitmap, [
-      for (var i = 0; i < children.length; i++)
-        i == at ? children[i].adding(hash, position, shift + 5) : children[i],
+      ...children.take(at),
+      children[at].adding(hash, position, shift + 5),
+      ...children.skip(at + 1),
     ]);
   }
 }
