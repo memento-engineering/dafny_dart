@@ -115,6 +115,8 @@ public sealed partial class ExpressionEmitter {
       case ResolvedOp.Intersection: return Value(e.E0).Dot($"intersection({Value(e.E1).Text})");
       case ResolvedOp.SetDifference: return Value(e.E0).Dot($"difference({Value(e.E1).Text})");
       case ResolvedOp.Subset: return Value(e.E0).Dot($"isSubsetOf({Value(e.E1).Text})");
+      case ResolvedOp.Prefix: return Value(e.E0).Dot($"isPrefixOf({Value(e.E1).Text})");
+      case ResolvedOp.ProperPrefix: return Value(e.E0).Dot($"isProperPrefixOf({Value(e.E1).Text})");
       case ResolvedOp.InSeq or ResolvedOp.InSet or ResolvedOp.InMap: return Contains(e);
       case ResolvedOp.NotInSeq or ResolvedOp.NotInSet or ResolvedOp.NotInMap: return DartExpr.Unary("!", Contains(e));
       case ResolvedOp.Iff or ResolvedOp.EqCommon or ResolvedOp.SetEq or ResolvedOp.SeqEq or ResolvedOp.MapEq:

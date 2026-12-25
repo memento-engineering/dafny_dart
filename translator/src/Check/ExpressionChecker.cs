@@ -180,7 +180,7 @@ public sealed class ExpressionChecker {
       case UnaryOpExpr.ResolvedOpcode.BoolNot:
         Visit(unary.E);
         break;
-      case UnaryOpExpr.ResolvedOpcode.SeqLength when TypeFacts.IsString(unary.E.Type):
+      case UnaryOpExpr.ResolvedOpcode.SeqLength when TypeFacts.IsString(unary.E.Type) && !program.CodePoints:
         Refuse(unary, "string length", StringReason);
         break;
       case UnaryOpExpr.ResolvedOpcode.SeqLength:
@@ -238,7 +238,9 @@ public sealed class ExpressionChecker {
 
         break;
       case ResolvedOp.Prefix or ResolvedOp.ProperPrefix:
-        if (TypeFacts.IsString(binary.E0.Type)) {
+        if (TypeFacts.IsString(binary.E0.Type) && program.CodePoints) {
+          VisitAll([binary.E0, binary.E1]);
+        } else if (TypeFacts.IsString(binary.E0.Type)) {
           Refuse(binary, "string comparison", StringReason);
         } else {
           Refuse(binary, "sequence comparison", "prefix comparisons are deferred");
@@ -318,7 +320,7 @@ public sealed class ExpressionChecker {
     var isMap = select.Seq.Type.AsMapType != null;
     if (!types.Check(select.Seq.Type, select.Seq.Origin)) {
       // the collection itself is refused
-    } else if (isString) {
+    } else if (isString && (select.SelectOne || !program.CodePoints)) {
       Refuse(select, select.SelectOne ? "string index" : "string slice", StringReason);
     } else if (!isMap && select.Seq.Type.AsSeqType == null) {
       RefuseKind(select);
