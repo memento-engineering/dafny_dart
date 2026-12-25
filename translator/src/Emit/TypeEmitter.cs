@@ -47,7 +47,7 @@ public sealed class TypeEmitter {
       case BoolType: return "bool";
       case IntType: return "BigInt";
       case RealType: return Runtime("Rational");
-      case SeqType when TypeFacts.IsString(type): return "String";
+      case SeqType when TypeFacts.IsString(type): return CodePoints ? Runtime("ValueString") : "String";
       case SeqType seq: return $"{Runtime("ValueSeq")}<{argument(seq.Arg)}>";
       case SetType { Finite: true } set: return $"{Runtime("ValueSet")}<{argument(set.Arg)}>";
       case MapType { Finite: true } map: return $"{Runtime("ValueMap")}<{argument(map.Domain)}, {argument(map.Range)}>";

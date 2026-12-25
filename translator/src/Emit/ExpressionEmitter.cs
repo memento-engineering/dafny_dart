@@ -32,7 +32,7 @@ public sealed partial class ExpressionEmitter {
   public DartExpr Value(Expression expr, Type? place) {
     expr = erasure.Strip(expr);
     return Real(expr) ?? Arithmetic(expr) ?? expr switch {
-      StringLiteralExpr literal => DartExpr.Primary(StringLiteral.Of(literal)),
+      StringLiteralExpr literal => String(literal, place),
       LiteralExpr { Value: bool value } => DartExpr.Primary(value ? "true" : "false"),
       IdentifierExpr id => DartExpr.Primary(names.Local(id.Var)),
       UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.BoolNot } not => Not(not.E),

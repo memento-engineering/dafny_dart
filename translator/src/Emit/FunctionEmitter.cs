@@ -103,7 +103,7 @@ public sealed class FunctionEmitter {
         Accumulation.None => null,
         Accumulation.Sum or Accumulation.Difference => "BigInt.zero",
         Accumulation.Product => "BigInt.one",
-        _ => TypeFacts.IsString(function.ResultType) ? "''" : ".empty()",
+        _ => TypeFacts.IsString(function.ResultType) && !types.CodePoints ? "''" : ".empty()",
       };
       return start == null ? "" : $"{types.Written(function.ResultType)} {names.Accumulator} = {start};\n";
     }

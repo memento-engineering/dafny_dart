@@ -28,6 +28,9 @@ public class DartPluginConfiguration : PluginConfiguration {
 /// <see cref="LibraryEmitter"/> writes the Dart. Nothing is written unless the second step is clean.
 /// </summary>
 public class DartBackend : DafnyExecutableBackend {
+  // Asks for a library whose strings are ValueStrings. tool/translate.sh offers it as --code-points.
+  private const string CodePoints = "code-points";
+
   private readonly IReadOnlyList<string> arguments;
 
   /// <summary>Creates the backend for one run of Dafny with the arguments of the plugin.</summary>
@@ -58,7 +61,7 @@ public class DartBackend : DafnyExecutableBackend {
       return;
     }
 
-    var unknown = arguments.ToList();
+    var unknown = arguments.Where(argument => argument != CodePoints).ToList();
     foreach (var argument in unknown) {
       program.Reporter.Error(MessageSource.Compiler, program.GetStartOfFirstFileToken() ?? Token.Cli,
         $"Dart backend: unknown plugin argument '{argument}'");
@@ -71,7 +74,7 @@ public class DartBackend : DafnyExecutableBackend {
     var refusals = new Refusals();
     var dart = "";
     try {
-      var compiled = new CompiledProgram(program, codePoints: false);
+      var compiled = new CompiledProgram(program, arguments.Contains(CodePoints));
       var names = new SubsetChecker(compiled, refusals).Check();
       if (!refusals.Any) {
         dart = new LibraryEmitter(compiled, names).Emit();
