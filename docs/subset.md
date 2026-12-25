@@ -324,8 +324,8 @@ export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq;
 of the runtime package are never exported. A library without such a public signature has no
 `export` line.
 
-Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `reals`, `strings_code_points`, `refuse_public_requires`,
-`refuse_nat_parameter`.
+Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `runtime_export_code_points`,
+`reals`, `strings_code_points`, `refuse_public_requires`, `refuse_nat_parameter`.
 
 ## Types
 
@@ -798,7 +798,8 @@ Cases: every case with `expected.dart`; `strings` has no module; `modules` has t
 `refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`,
 `refuse_default_type_parameter`, `refuse_default_type_parameter_synonym`,
 `refuse_field_default_type_parameter`, `refuse_real_default`, `refuse_real_field_default`,
-`refuse_code_points_default`, `refuse_code_points_empty_default`, `refuse_code_points_field_default`.
+`defaults_code_points`, `refuse_code_points_default`, `refuse_code_points_empty_default`,
+`refuse_code_points_field_default`, `refuse_code_points_default_constant`.
 
 ## if, let and the shape of a body
 
@@ -1594,7 +1595,10 @@ it out for one that only compares and joins strings.
 Cases: `strings`, `strings_empty`, `refuse_string_length`, `refuse_char`, `strings_code_points`,
 `value_string_name`, `refuse_code_points_literal_pattern`, `refuse_code_points_default`,
 `refuse_code_points_empty_default`, `refuse_code_points_field_default`,
-`refuse_code_points_string_length`.
+`refuse_code_points_default_constant`, `refuse_code_points_string_length`,
+`refuse_code_points_string_index`, `refuse_code_points_string_slice`,
+`refuse_code_points_string_membership`, `refuse_code_points_string_comparison`,
+`defaults_code_points`, `runtime_export_code_points`.
 
 ## Sequences, sets and maps
 
@@ -2162,7 +2166,7 @@ case cannot show: that a mistake in an included file stops the translation, that
 refuses a build that did not verify an included file, that a warning stops the translation and
 cannot be allowed, that a project file is no input, that unverified Dart says so, that an argument
 the plugin does not know stops the run, and that `--code-points` gives the same bytes before and after
-an option of Dafny.
+an option of Dafny, with the line on strings before the one on the missing proof.
 
 | Case | Covers |
 |---|---|
@@ -2216,11 +2220,13 @@ an option of Dafny.
 | `loops_concat` | `+` on sequences and on strings with the call on the right and on the left |
 | `loops_closures` | a quantifier in a condition, in a new value and in an accumulated operand; a set comprehension as a new value |
 | `loops_nested` | loops around every nesting of `let`, `if` and `match`; tail calls that leave arguments to their defaults |
+| `defaults_code_points` | with `--code-points`: the kinds of constant that stay default values, empty collections of strings among them |
 | `loops_accumulator_name` | an accumulator in a library that has a function `acc` |
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |
 | `default_parameters` | default values as optional positional and optional named parameters; every kind of constant, empty collections among them, on functions, on fields and inside a constructor call; calls that leave arguments to their defaults |
 | `runtime_export` | the export of the runtime types that public signatures use, through a field and a synonym; a type that only a private function uses |
+| `runtime_export_code_points` | with `--code-points`: `ValueString`, which only a private function uses, is not exported |
 | `reals` | `real` as `Rational`: literals, every operator, comparisons, `Floor`, every conversion, a field, a sequence and a synonym; a loop that carries one, and an accumulator over one that stays recursive |
 | `shorthands` | every place where `.red` and `.empty()` are written, and every place where they are not |
 | `shorthands_nested` | short and full values below the top of a place: in a branch on the right side of `==`, in the argument of a call in a branch, in a tuple pattern, in the new values of a tail call |
@@ -2229,6 +2235,11 @@ an option of Dafny.
 | `refuse_real_newtype` | a newtype over `real`, reported once and not again where it is used |
 | `refuse_real_default` | a `real` as the default value of a parameter |
 | `refuse_real_field_default` | a `real` as the default value of a field |
+| `refuse_code_points_default_constant` | with `--code-points`, a default value of type `int`; the reason does not count a string among the constants |
+| `refuse_code_points_string_index` | with `--code-points`, an index into a string, refused for its type `char` |
+| `refuse_code_points_string_slice` | with `--code-points`, a slice of a string |
+| `refuse_code_points_string_membership` | with `--code-points`, `in` on a string and a quantifier over one |
+| `refuse_code_points_string_comparison` | with `--code-points`, `<=` and `<` on strings |
 | `refuse_real_literal_pattern` | a literal pattern of type `real` |
 | `refuse_real_type_name` | a datatype `Rational`, which becomes `Rational_`, next to one with that name |
 | `refuse_char` | `char` |

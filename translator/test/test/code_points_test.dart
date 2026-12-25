@@ -1,6 +1,7 @@
 import 'package:dafny_values/dafny_values.dart';
 import 'package:test/test.dart';
 
+import '../cases/defaults_code_points/expected.dart' as defaults;
 import '../cases/strings_code_points/expected.dart' as points;
 import '../cases/value_string_name/expected.dart' as names;
 
@@ -118,6 +119,22 @@ void main() {
       ValueMap<ValueString, ValueString>({text('a'): text('last')}),
     );
   });
+
+  test(
+    'a default value that is no string is left out as without the option',
+    () {
+      final name = ValueString('\u{1F600}');
+      final sheet = defaults.Sheet(name);
+      expect(sheet, defaults.blank(name));
+      expect(sheet.rows, ValueSeq<ValueString>([]));
+      expect(sheet.notes.length, 0);
+      expect(defaults.unpacked(), sheet.rows);
+      expect(defaults.tagged(name), ValueSet<ValueString>([name]));
+      expect(defaults.limit(defaults.Rate(99)), 50);
+      expect(defaults.admits(.obsoletes), isTrue);
+      expect(defaults.allows(.obsoletes), isFalse);
+    },
+  );
 
   test('a Dafny type named ValueString is another type than the string', () {
     final item = points.ValueString_(text(emoji), false);
