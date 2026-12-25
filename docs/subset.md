@@ -30,27 +30,28 @@ exact within 53 bits.
 6. [Bounded newtypes](#bounded-newtypes)
 7. [Type synonyms](#type-synonyms)
 8. [Functions and predicates](#functions-and-predicates)
-9. [if, let and the shape of a body](#if-let-and-the-shape-of-a-body)
-10. [match](#match)
-11. [Recursion and loops](#recursion-and-loops)
-12. [Booleans and equality](#booleans-and-equality)
-13. [Integers](#integers)
-14. [Reals](#reals)
-15. [Strings](#strings)
-16. [Sequences, sets and maps](#sequences-sets-and-maps)
-17. [Quantifiers and set comprehensions](#quantifiers-and-set-comprehensions)
-18. [Tuples](#tuples)
-19. [Type arguments](#type-arguments)
-20. [Dot shorthands](#dot-shorthands)
-21. [Erasure](#erasure)
-22. [What must be proved](#what-must-be-proved)
-23. [Doc comments](#doc-comments)
-24. [Layout and parentheses](#layout-and-parentheses)
-25. [Refusals](#refusals)
-26. [Golden cases](#golden-cases)
-27. [The runtime package](#the-runtime-package)
-28. [What a Dart caller must know](#what-a-dart-caller-must-know)
-29. [Deferred](#deferred)
+9. [Function values](#function-values)
+10. [if, let and the shape of a body](#if-let-and-the-shape-of-a-body)
+11. [match](#match)
+12. [Recursion and loops](#recursion-and-loops)
+13. [Booleans and equality](#booleans-and-equality)
+14. [Integers](#integers)
+15. [Reals](#reals)
+16. [Strings](#strings)
+17. [Sequences, sets and maps](#sequences-sets-and-maps)
+18. [Quantifiers and set comprehensions](#quantifiers-and-set-comprehensions)
+19. [Tuples](#tuples)
+20. [Type arguments](#type-arguments)
+21. [Dot shorthands](#dot-shorthands)
+22. [Erasure](#erasure)
+23. [What must be proved](#what-must-be-proved)
+24. [Doc comments](#doc-comments)
+25. [Layout and parentheses](#layout-and-parentheses)
+26. [Refusals](#refusals)
+27. [Golden cases](#golden-cases)
+28. [The runtime package](#the-runtime-package)
+29. [What a Dart caller must know](#what-a-dart-caller-must-know)
+30. [Deferred](#deferred)
 
 ## The generated file
 
@@ -134,7 +135,7 @@ Dart names follow Dart conventions, so that the output reads as Dart.
 | datatype, newtype, type synonym, type parameter | unchanged | `Entry` stays `Entry` |
 | constructor that becomes a class | unchanged | `Some` stays `Some` |
 | constructor that becomes an enum value | lowerCamel | `Red` becomes `red`, written `.red` or `Light.red` |
-| parameter, field, let variable, pattern variable, quantifier variable | unchanged | `slug` stays `slug` |
+| parameter, field, let variable, pattern variable, quantifier variable, lambda parameter | unchanged | `slug` stays `slug` |
 
 **lowerCamel.** The leading run of uppercase letters is lowered. When that run is longer than one
 letter and a lowercase letter follows it, the last letter of the run stays uppercase, because it
@@ -180,7 +181,7 @@ enum value `default_` and a parameter `final` becomes `final_`.
 - For the variable of a `forall` or `exists` only, the lowercase types of `dart:core` that are not
   in the lists above: `double num pragma`. It becomes the parameter of a closure, without a type in
   front of it, and `(num) => ...` reads as a parameter of type `num`. Every other variable has its
-  type or `final` in front and keeps the name.
+  type or `final` in front and keeps the name, a parameter of a [lambda](#function-values) included.
 - For a datatype field only, the members every Dart object has: `hashCode runtimeType toString
   noSuchMethod`.
 
@@ -192,7 +193,7 @@ takes: generated code passes a hidden `nameonly` field under that name.
 
 **Local names and library names.** In Dafny a variable `edges` and a function `Edges` never meet.
 In Dart both are `edges`, and the variable would hide the function. A parameter, let variable,
-pattern variable or quantifier variable whose Dart name equals the Dart name of a top-level
+pattern variable, quantifier variable or lambda parameter whose Dart name equals the Dart name of a top-level
 declaration of the library therefore gets one `_` appended.
 
 ```dafny
@@ -264,8 +265,8 @@ private and becomes `_orNull`. The rule holds whether or not the datatype has fu
 never makes an accepted name a refused one. On a datatype without the attribute, and in a library without a
 marked datatype, both names are free.
 
-**Shadowing.** A let variable, pattern variable or quantifier variable with the name of another
-variable in scope is refused. Dart does not allow two variables of one name in one block, and the
+**Shadowing.** A let variable, pattern variable, quantifier variable or lambda parameter with the name of
+another variable in scope is refused. Dart does not allow two variables of one name in one block, and the
 translator does not invent names.
 
 Why: lowerCamel functions are what a Dart reader expects and what the analyzer's lints ask for.
@@ -379,11 +380,13 @@ Dart as revealed ones.
 - a `requires` clause on a public function, and
 - a parameter of a public function whose type contains `nat`. "Contains" looks through type
   arguments, tuple components, type synonyms and the fields of the datatypes it meets, at any
-  depth. A Dart caller could pass `BigInt.from(-1)` where the proof assumed `0 <= n`; and
+  depth. A Dart caller could pass `BigInt.from(-1)` where the proof assumed `0 <= n`;
 - with [`--code-points`](#with---code-points), a parameter of a public function whose type contains
   `char`, in the same sense. A `char` is an `int` in Dart, and a caller could pass one that is no
   Unicode scalar value, such as `-1` or `0xD800`, where the proof assumed one. Take a string, or make
-  the function private. A string is allowed, because a `ValueString` holds only scalar values.
+  the function private. A string is allowed, because a `ValueString` holds only scalar values; and
+- a function type anywhere in a parameter, because a closure written in Dart is not verified; see
+  [Function values](#function-values).
 
 A method is held to the same rules, and the value it is called on counts as a parameter. So a public
 instance method on a datatype that contains `nat`, or `char` with `--code-points`, is refused, exactly where a public function with a
@@ -391,8 +394,9 @@ parameter of that datatype would be. A static method has no such value and is ju
 alone.
 
 A bounded newtype is allowed in a public parameter. Its Dart type is made through a constructor
-that checks the range; see [Bounded newtypes](#bounded-newtypes). Result types are never
-restricted.
+that checks the range; see [Bounded newtypes](#bounded-newtypes). A result type is restricted in one
+way: it holds no function type, because no proof covers a call from Dart of a function that the library
+returned.
 
 A public datatype is allowed in a public parameter too. When it is revealed, a Dart caller can
 build any value of the type, not only the ones the library's functions return, and a lemma about the
@@ -490,11 +494,13 @@ Cases: `erasure`, `modules`, `exports_extend`, `exports_provides`, `runtime_expo
 | `(A, B)`, `(A, B, C)`, ... | the record `(A, B)`, `(A, B, C)`, ... |
 | `datatype D<T>` | `D<T>`: an enum, a final class or a sealed class |
 | `type S = T` | `S`, a typedef |
+| `A -> B`, `A --> B` | `B Function(A)` |
 | a type parameter `T` | `T` |
 
 Every other type is refused: without `--code-points` a `char` outside `seq<char>`, bitvectors,
-`ORDINAL`, `multiset`, `iset`, `imap`, arrays, classes, traits, function types, subset types other
-than `nat`, abstract types, codatatypes and a newtype over `real`.
+`ORDINAL`, `multiset`, `iset`, `imap`, arrays, classes, traits, the arrow `~>` with a `reads` clause, subset
+types other than `nat`, abstract types, codatatypes and a newtype over `real`. A function type stands only in
+the places that [Function values](#function-values) lists.
 
 **`char` as a type argument.** Without `--code-points`, `char` is refused as a type argument too. With
 the option it is one like any other, `Option<char>` being `Option<int>`, except for an element
@@ -504,7 +510,7 @@ parameter type, the result type or a field type of that declaration contains
 - `seq<T>`, or
 - a datatype to which `T` itself is given as the argument of an element parameter.
 
-"Contains" looks through type arguments, tuple components, collections and type synonyms. Ghost
+"Contains" looks through type arguments, tuple components, collections, function types and type synonyms. Ghost
 parameters and ghost fields do not count.
 
 A function declared in a datatype has the type parameters of the datatype in its signature too, and is
@@ -1175,6 +1181,137 @@ Cases: every case with `expected.dart`; `strings` has no module; `modules` has t
 `refuse_code_points_field_default`, `refuse_code_points_default_constant`,
 `refuse_code_points_char_default`.
 
+## Function values
+
+A lambda, a call of a function value and a named function used as a value are compiled, for use
+inside the generated library. **No function crosses the public surface, in either direction.**
+
+```dafny
+module FunctionValues {
+  export provides Doubled, Total, Capped, Added
+
+  function Map<A, B>(f: A -> B, s: seq<A>): seq<B> {
+    if |s| == 0 then [] else [f(s[0])] + Map(f, s[1..])
+  }
+  function Fold<A, B>(f: (B, A) -> B, start: B, s: seq<A>): B {
+    if |s| == 0 then start else Fold(f, f(start, s[0]), s[1..])
+  }
+  function Add(a: int, b: int): int { a + b }
+  function Adder(n: int): int -> int { (x: int) => x + n }
+
+  function Doubled(s: seq<int>): seq<int> { var twice := (x: int) => 2 * x; Map(twice, s) }
+  function Total(s: seq<int>): int { Fold(Add, 0, s) }
+  function Capped(s: seq<int>): seq<int> {
+    Map((x: int) => (var square := x * x; if square > 100 then 100 else square), s)
+  }
+  function Added(n: int, x: int): int { Adder(n)(x) }
+}
+```
+
+```dart
+ValueSeq<B> _map<A, B>(B Function(A) f, ValueSeq<A> s) {
+  ValueSeq<B> acc = .empty();
+  for (final item in s) {
+    acc += ValueSeq<B>([f(item)]);
+  }
+  return acc;
+}
+
+B _fold<A, B>(B Function(B, A) f, B start, ValueSeq<A> s) {
+  for (final item in s) {
+    start = f(start, item);
+  }
+  return start;
+}
+
+BigInt _add(BigInt a, BigInt b) => a + b;
+
+BigInt Function(BigInt) _adder(BigInt n) =>
+    (BigInt x) => x + n;
+
+ValueSeq<BigInt> doubled(ValueSeq<BigInt> s) {
+  BigInt twice(BigInt x) => BigInt.two * x;
+  return _map<BigInt, BigInt>(twice, s);
+}
+
+BigInt total(ValueSeq<BigInt> s) => _fold<BigInt, BigInt>(_add, BigInt.zero, s);
+
+ValueSeq<BigInt> capped(ValueSeq<BigInt> s) => _map<BigInt, BigInt>((BigInt x) {
+  final BigInt square = x * x;
+  if (square > BigInt.from(100)) {
+    return BigInt.from(100);
+  }
+  return square;
+}, s);
+
+BigInt added(BigInt n, BigInt x) => _adder(n)(x);
+```
+
+**The type.** A total arrow `A -> B` and a partial arrow `A --> B` are the same Dart type,
+`B Function(A)`. Every parameter type is written: `(A, B) -> C` is `C Function(A, B)` and `() -> A` is
+`A Function()`. A function type inside another one is nested: `(int -> int) -> int` is
+`BigInt Function(BigInt Function(BigInt))`, and `A -> (B -> C)` is `C Function(B) Function(A)`.
+
+**Where a function type may stand.**
+
+- the type of a parameter or the result type of a private function,
+- the type of a `let` variable that is no part of a tuple pattern,
+- the type of a parameter of a lambda,
+- the right side of a type synonym, and
+- a parameter or the result of another function type that stands in one of these places, at any depth.
+
+Private is what the [default export set](#public-and-private) does not make callable from Dart. A
+synonym is judged as the type it stands for, at the place where it is used, so it opens no place that is
+closed. Everywhere else a function type is refused:
+
+- **In a parameter of a public function, at any depth.** A closure written in Dart is not verified. It
+  can throw, not return, or answer differently for the same argument, and the proofs assume none of that.
+- **In the result of a public function, at any depth, a total arrow included.** No proof covers a call
+  from Dart, so a precondition that was erased, or a `nat`, a `char` or a function among the parameters,
+  would go unchecked. One rule for every arrow needs no look at which one it is.
+- **In a field of a datatype, a component of a tuple, or an element, key or value of a collection.**
+  These are compared by content, and a function has only identity.
+- **As a type argument, written or inferred, of a function or a datatype.** Generic code may keep
+  a value of its type parameter in a field or a collection. `Map` above is no such case: the
+  function type stands in its own signature.
+- **The arrow `~>`, wherever it is written.** Its functions may read the heap.
+- **In any other place**, the scrutinee of a `match` among them. The reason names the places above.
+
+**A lambda** `(x: A, y: B) => e` is `(A x, B y) => e`. The types of its parameters are always written,
+also when the Dafny leaves them to inference. When its body [needs statements](#if-let-and-the-shape-of-a-body)
+the lambda has a block, `(A x) { ... }`, and returns its value. Its parameters follow the rules for variables
+in [Names](#names), the refusal of a name that is in scope included. With their type in front of them,
+`double`, `num` and `pragma` keep their names.
+
+**A lambda bound by a `let`** is a local function with the name of the variable, `twice` above. That is
+how a Dart author writes it, and the analyzer reports a variable that holds a function literal. Any other
+function bound by a `let` is a final: `final BigInt Function(BigInt) f = _increment;`.
+
+**A call** `f(a)` of a function value is `f(a)`. What is called is parenthesized unless it is in the tightest
+group; see [Layout and parentheses](#layout-and-parentheses).
+
+**A named function as a value** is its Dart name, with its [type arguments](#type-arguments) when it has type
+parameters: `_single<BigInt>`. An instance function of a datatype has its value in front, `scale._of`, and a
+static one its class, `_Scale._same<BigInt>`. With `--code-points`, `char` is refused as such a type
+argument where a call would refuse it; see [Types](#types). A function with a `nameonly` parameter is refused as a
+value: the positional type of a function value cannot name the parameter, and the translator writes no
+wrapper of its own. Write the lambda in the Dafny, `x => Scale(x, factor := 3)`. Parameters with a default value
+by position are fine, because Dart accepts such a function where all parameters are positional.
+
+**Preconditions are erased.** Dafny proved the precondition of a lambda or of a partial arrow at every
+call, and every call is in verified Dafny, because no function value reaches hand-written Dart. A variable
+that only the precondition reads is not used. A lambda with a `reads` clause is refused, also when it reads
+nothing.
+
+A function that calls a function value becomes a loop like any other, and has no note about recursion for
+that call. A lambda in the body can keep its function recursive; see
+[What stays recursive](#what-stays-recursive).
+
+Cases: `function_values`, `refuse_lambda`, `refuse_function_result`, `refuse_function_field`,
+`refuse_function_tuple`, `refuse_function_collection`, `refuse_function_type_argument`,
+`refuse_function_reads`, `refuse_function_nameonly`, `refuse_function_match`, `refuse_lambda_parameter_name`,
+`refuse_code_points_char_function_value`.
+
 ## if, let and the shape of a body
 
 Dart has no `let` expression. A Dafny `var x := e; body` therefore becomes a `final` declaration,
@@ -1204,10 +1341,12 @@ String pick(String first, String second, bool wantFirst) =>
 ```
 
 A function whose body needs statements gets a block. The translator walks the body from the top;
-call that the *statement position*.
+call that the *statement position*. The body of a [lambda](#function-values) is walked in the same way and
+has a statement position of its own.
 
 - A `let` in statement position becomes one `final` per variable, in order, each with its type
-  written out. The body of the `let` follows in statement position.
+  written out. The body of the `let` follows in statement position. A `let` of a lambda becomes a local
+  function instead, because the analyzer reports a variable that holds one.
 - An `if` in statement position becomes `if (c) { ... }` with the `then` branch inside the braces
   in statement position. The `else` branch follows after the closing brace, in statement position,
   with no `else` keyword. A chain of `else if` so becomes a run of early returns, or in a loop of
@@ -1252,7 +1391,7 @@ start of the function, branch or case, or gives the inner expression its own fun
 
 **More about let.**
 
-- `var a, b := e1, e2;` becomes two `final` declarations in order.
+- `var a, b := e1, e2;` becomes two declarations in order.
 - `var (a, b) := e;` on a tuple becomes `final (A a, B b) = e;`. A component that the compiled
   body never uses is `_`.
 - The declared type of a `final` is the Dafny type of the variable, with synonyms expanded. The
@@ -1362,7 +1501,9 @@ dead code to the analyzer, and a `switch` statement no longer counts as complete
 follows what Dart learns and refuses
 
 - a `match` on a value whose constructor Dart knows: a variable after `option.Some?`, a variable
-  inside a case of an outer `match` on it, or a constructor call as in `match Some(x)`;
+  inside a case of an outer `match` on it, a constructor call as in `match Some(x)`, or a call of a
+  lambda where it stands that returns one, as in `match ((x: int) => Some(x))(n)`: a function literal in Dart
+  names no result type, so Dart infers it from what the lambda returns;
 - a discriminator that Dart knows to be true, as the second one in `o.Some? && (b || o.Some?)`;
 - an `==` or `!=` between values of two constructors that Dart knows to be different;
 - a condition that is always the same, in an `if` or in front of `&&`, `||` or `==>`, when it cuts
@@ -1413,9 +1554,12 @@ A function becomes a loop when
 - Dafny classifies it as *tail recursive*, or as *auto-accumulator tail recursive* with one of the
   operators and result types in the table under [Accumulators](#accumulators),
 - every recursive call passes the function's own type parameters as its type arguments. For a static
-  function of a generic datatype these include the type parameters of the datatype, and
+  function of a generic datatype these include the type parameters of the datatype,
 - every recursive call of an instance function of a datatype is on `this`. A loop assigns the parameters,
-  and `this` cannot be assigned. Dafny's verdict does not look at the value a function is called on.
+  and `this` cannot be assigned. Dafny's verdict does not look at the value a function is called on, and
+- no lambda in the body calls the function or mentions a parameter that a recursive call changes. A Dart
+  closure captures the variable and not its value, so a lambda that is kept would read the value of a later
+  step.
 
 Every other recursive function stays recursive in Dart; see
 [What stays recursive](#what-stays-recursive).
@@ -1570,8 +1714,8 @@ A loop is a walk over the parameter `s` when all of these hold:
   The first element is `s[0]`, the rest is `s[1..]`, and every recursive call passes the rest for
   `s`. The branch need not read `s[0]`.
 - No compiled variable has the Dart name `item`, not even one that nothing reads.
-  A compiled variable is a parameter or the variable of a `let`, a pattern, a quantifier or a
-  comprehension. It counts also when the loop variable would be `_`.
+  A compiled variable is a parameter or the variable of a `let`, a pattern, a quantifier, a
+  comprehension or a lambda. It counts also when the loop variable would be `_`.
 - No type parameter of the function, or of the datatype it is declared in, and no top-level declaration
   has the Dart name `item`. A field or a method of `this` with the name does not matter: the loop reads
   it as `this.item`.
@@ -1729,6 +1873,14 @@ with the same Dart name is refused; rename the variable.
   datatype included for a static function declared in one.
 - A method with a recursive call on another value than `this`, such as `rest.Length()`.
 - Functions that call each other. Dafny does not classify them.
+- A function with a lambda that mentions, at any depth, a parameter that some recursive call changes: one
+  for which a call passes anything but that same parameter. This is judged on the Dafny, before the form of
+  the loop, so the sequence of a [walk](#a-walk-over-a-sequence) counts too, also when the lambda reads
+  only `s[0]`. One rule for every form is easier to foresee than one for each. To get the loop back, bind the
+  element first: with `var first := s[0];` and `first` in the lambda, the variable is a new one in each
+  step.
+- A function that calls itself inside a lambda. That call runs when the lambda is called, so it is no step
+  of a loop.
 
 A function whose Dart body calls the function itself says so. The translator adds one fixed
 paragraph at the end of its doc comment, or as its doc comment when it has none:
@@ -1749,7 +1901,9 @@ Functions that only call each other in a cycle do not get it.
 A quantifier inside a loop reads the parameters as they are in its own step, also when it is part
 of a new value. The closures the translator writes are the arguments of `every` and `any`. Both
 call the closure before they return and do not keep it, so no closure runs after the assignment
-that follows it. A set comprehension is a collection `for` and no closure.
+that follows it. A set comprehension is a collection `for` and no closure. So a quantifier does not keep a
+function recursive, as a lambda can. A quantifier inside a lambda is part of that lambda: it runs when the
+lambda is called, and a parameter it mentions counts.
 
 ```dafny
 predicate Chained(groups: seq<set<string>>, previous: set<string>, holds: bool) {
@@ -2358,6 +2512,7 @@ arguments on
 - every call to a generic function: `getOr<String>(found, '')`. A static function of a generic datatype
   takes the type arguments of the datatype ahead of its own, `Result.of<String, BigInt>(text, number)`,
   and the class in front takes none. A call of an instance method names only the method's own;
+- every generic function used as a value: `_single<BigInt>`, by the same rules;
 - every collection it builds: `ValueSeq<String>([a, b])`, `ValueMap<String, Entry>.empty()`. The
   one exception is an empty collection in a place that states its type, which is `.empty()`; see
   [Dot shorthands](#dot-shorthands);
@@ -2414,6 +2569,8 @@ Everywhere else the value is written in full. In particular:
 - an element of a collection, a key or value of a map, and a component of a tuple:
   `ValueSeq<Light>([Light.red, Light.green])`, `(Light.red, ValueSeq<String>.empty())`;
 - an argument of a method of the runtime package: `lights.contains(Light.red)`;
+- the value that a lambda returns and an argument of a call of a function value: `(BigInt x) => Light.red`,
+  `f(Light.red)`;
 - the new values of a tail call: `(light, steps) = (Light.red, Steps._(steps - 1));`.
 
 Nothing else is ever shortened. A constructor of a datatype is called by its class name, a
@@ -2435,7 +2592,7 @@ Dafny decides what is ghost, and the translator drops exactly that.
 | `lemma`, `ghost function`, `ghost predicate` and other ghost declarations, in a module or inside a datatype | nothing |
 | `least predicate`, `greatest predicate`, `twostate predicate` | nothing; Dafny makes them ghost |
 | the mark `older` on a parameter | nothing; the parameter stays |
-| `requires`, `ensures`, `decreases`, `witness` | nothing |
+| `requires`, `ensures`, `decreases`, `witness`, also the `requires` of a lambda | nothing |
 | a `ghost` parameter | absent from the function and from every call |
 | a `ghost` field | absent from the class: from its header, `==`, `hashCode` and `toString` |
 | `ghost var x := e; body` | `body` |
@@ -2608,8 +2765,8 @@ must write those as the cases have them.
 **Parentheses** come from the Dafny tree and Dart's precedence, never from the parentheses the
 author typed. From tightest to loosest, the Dart the translator writes has: a name, literal, call,
 index, member access or constructor call; prefix `-` and `!`; `*` and `%`; `+` and `-`; the
-comparisons `<`, `<=`, `>`, `>=`, `is` and `is!`; `==` and `!=`; `&&`; `||`; and the conditional
-`?:`. A dot shorthand is in the tightest group.
+comparisons `<`, `<=`, `>`, `>=`, `is` and `is!`; `==` and `!=`; `&&`; `||`; the conditional
+`?:`; and the function literal `(A x) => e`. A dot shorthand is in the tightest group.
 
 - An operand that binds looser than its operator is parenthesized: `(a || b) && c`.
 - A right operand that binds exactly as tight as its operator is parenthesized, so the Dart keeps
@@ -2621,6 +2778,10 @@ comparisons `<`, `<=`, `>`, `>=`, `is` and `is!`; `==` and `!=`; `&&`; `||`; and
 - A conditional is parenthesized as an operand, as a condition and as a `then` branch. It is not
   parenthesized as an `else` branch, an argument or an element, nor as the right side of an
   assignment: `acc += take ? item : BigInt.zero;`.
+- A function literal is parenthesized when it is called, `((BigInt m) => m + BigInt.one)(n)`, and in
+  either branch of a conditional, the `else` branch included: `up ? _increment : ((BigInt x) => x - BigInt.one)`.
+  A reader could otherwise take what follows the arrow for a part of the conditional. It is not
+  parenthesized as an argument or as the value of a `return`.
 - Between commas, an item with a `<` outside all brackets is parenthesized when a later item has a
   `>` in front of a parenthesis: `both((a < b), c > (a + b) * c)`. Dart would read `a < b, c > (` as
   the start of a generic call. This holds for arguments, elements, record components and map
@@ -2650,13 +2811,14 @@ Dart backend: unsupported <construct>: <reason>
 - The position is the name of a refused declaration, the clause, parameter or field for a refusal
   about a signature, the attribute or the `assume` itself, and Dafny's own position for a refused
   expression, default value or pattern. A refused type is reported where it is written, or at the
-  expression that has it when nobody wrote it. A name collision is reported at the later of the two
+  expression that has it when nobody wrote it there. A name collision is reported at the later of the two
   declarations, shadowing at the inner variable, and a variable with the name of the accumulator
   at that variable.
 
 **Refusals do not cascade.** A refused declaration is reported once, and its signature, members
 and body are not examined. A refused expression is reported once, and its subexpressions are not
-examined. A use of a refused declaration is not reported again. The translator does report every
+examined. A use of a refused declaration is not reported again. A function with a refused function type in
+its signature gets no second one for its body, which has the type only because the signature asks for it. The translator does report every
 independent refusal in the program, not only the first.
 
 **Everything unlisted is refused.** The tables below name the constructs an author is likely to
@@ -2703,7 +2865,7 @@ meet. For any other declaration or expression the phrase is `declaration of kind
 | `type 'bv8'` and other bitvectors, `type 'ORDINAL'` | outside the compiled subset |
 | `type 'multiset'`, `type 'iset'`, `type 'imap'`, `type 'array'` | outside the compiled subset |
 | `type '()'` | deferred |
-| `function value` | lambdas, function types and values of them are outside the compiled subset |
+| `function type` | a public function takes no function, because a closure written in Dart is not verified, and returns none, because no proof covers a call from Dart; a field, a tuple and a collection hold none, because they are compared by content; a type argument is none, because generic code may keep its value in one of those; an arrow `~>` can read the heap; anywhere else but in the places listed under [Function values](#function-values) |
 
 A reference type is reported as the `class` or `trait` it names.
 
@@ -2713,10 +2875,11 @@ A reference type is reported as the `class` or `trait` it names.
 |---|---|
 | `string length`, `string index`, `string slice`, `string membership`, `string comparison` | Dafny counts Unicode scalar values and Dart counts UTF-16 code units; with `--code-points` they are compiled |
 | `character arithmetic` | with `--code-points`: `+` and `-` on characters are deferred; convert to int and back |
-| `function value` | a lambda, a call of a function value, or a function used as a value |
+| `function value` | a lambda with a `reads` clause, which can read the heap |
+| `function value 'N'` | the function has a named parameter, which the positional type of a function value cannot name; write a lambda that calls it |
 | `quantifier` | only `forall x <- c :: P` and `exists x <- c :: P` over a seq, set or map are compiled; with `--code-points` a string as the range is refused here, and a recursive function over the index does it |
 | `set comprehension` | only `set x <- c \| P :: f` over a seq, set or map is compiled; a string as for a quantifier |
-| `map comprehension`, `sequence construction` | deferred, or it needs a function value |
+| `map comprehension`, `sequence construction` | deferred; write a recursive function |
 | `let-such-that` | its value is whatever satisfies a predicate, and there is no Dart for that |
 | `let expression` | a let is compiled only at the start of a function body, a branch or a match case |
 | `let pattern` | only a variable or a tuple of variables can be bound by a let |
@@ -2844,6 +3007,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `loops_for_in` | walks over a sequence as for-in loops: a tail call, accumulators, a branch that returns from inside, a second parameter that changes, elements that nothing reads, the sequence in ghost code, a `match` on the element, the test in several spellings, the name `item` in ghost code, public and hidden fields of the element; and one function for each condition that keeps the while form |
 | `loops_for_in_name` | a walk that keeps the while form in a library that has a function `item` |
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
+| `function_values` | generic functions that take a function, as loops; lambdas with an arrow and with a block, one that captures a variable, one bound by a `let`, one with a block inside a loop with an accumulator, one with two parameters and one with none, one with an inferred type, one called where it stands, and parameters named `num`, `double`, `pragma` and like a function of the library; named functions as values, a generic one, one with a default value, a method and a static method among them, and one bound by a `let`; a function that returns a function and one that takes a function that takes a function; a partial arrow and lambdas with a precondition; what a lambda keeps recursive, also through a quantifier in it, and the `let` that gives the loop back |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |
 | `default_parameters` | default values as optional positional and optional named parameters; every kind of constant, empty collections among them, on functions, on fields and inside a constructor call; calls that leave arguments to their defaults |
 | `runtime_export` | the export of the runtime types that public signatures use, through a field and a synonym; a type that only a private function uses |
@@ -2875,7 +3039,18 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_code_points_empty_default` | the same for the empty string, written `[]` |
 | `refuse_code_points_field_default` | with `--code-points`, a constructor call with a string in it as the default value of a field |
 | `refuse_sequence_slice` | a slice without bounds |
-| `refuse_lambda` | a lambda |
+| `refuse_lambda` | a function type in a parameter of a public function: alone, in a sequence and under a synonym |
+| `refuse_function_result` | a function type in the result of a public function, alone and in a sequence, reported once for each function and not again in its body |
+| `refuse_function_field` | a function type as a field of a datatype |
+| `refuse_function_tuple` | a function type as a component of a tuple |
+| `refuse_function_collection` | a function type in a sequence, as a value of a map and in a nested sequence |
+| `refuse_function_type_argument` | a function type as a type argument, written and inferred, of a function and of a datatype |
+| `refuse_function_reads` | the arrow `~>` in a parameter, a result, a synonym, a `let` variable and a parameter of a lambda, and a lambda with a `reads` clause that reads nothing |
+| `refuse_function_nameonly` | a function with a `nameonly` parameter as a value |
+| `refuse_function_match` | a `match` on a function value, and a function in a tuple pattern of a `let` |
+| `refuse_lambda_parameter_name` | a parameter of a lambda with the name of a variable in scope, and one whose Dart name another variable has |
+| `refuse_sequence_construction` | `seq(n, f)` |
+| `refuse_code_points_char_function_value` | with `--code-points`, a generic function that holds a sequence of its type parameter as a value at `char` |
 | `refuse_unbounded_quantifier` | a quantifier over an integer range |
 | `refuse_newtype_constraint` | a newtype whose constraint is not a range |
 | `refuse_newtype_wide` | a newtype whose range reaches 2^53 |
@@ -2945,10 +3120,10 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_match_statement_tuple` | the same on a tuple with a string |
 | `refuse_match_statement_loop` | the same in a loop, on a tuple with a string |
 | `refuse_match_after_test` | a match on a variable after its discriminator |
-| `refuse_match_known_paths` | every other way in which Dart learns a constructor before a match |
+| `refuse_match_known_paths` | every other way in which Dart learns a constructor before a match, a lambda that is called where it stands among them |
 | `refuse_match_after_field_test` | a match on a hidden field after a test or a pattern on it, one with alternatives among them; the same on a hidden field of a hidden field and on one that every constructor has; a match on the owner that tests or binds the field; the same in methods, on a hidden field of `this` |
 | `refuse_known_discriminator` | a discriminator that is always true, on a variable and on a hidden field |
-| `refuse_unrelated_equality` | an equality that is never true, on a variable and on a hidden field |
+| `refuse_unrelated_equality` | an equality that is never true, on a variable, on a hidden field and on what a lambda returns that is called where it stands |
 | `refuse_constant_condition` | an `if` on the discriminator of a one-constructor datatype |
 | `refuse_duplicate_key` | a map display with one key twice |
 | `refuse_bare_constructor_pattern` | a constructor pattern without its arguments |
@@ -3067,6 +3242,7 @@ refusal until a case covers it.
 - With `--code-points`: `+` and `-` on characters, a string as the range of a quantifier or a set
   comprehension, a string literal as a pattern, and a string as a default value.
 - Quantifiers with several variables or with a range after `|`; map comprehensions.
+- Sequence construction, `seq(n, f)`.
 - The empty tuple.
 
 Some simplifications are not refusals and may be revisited.

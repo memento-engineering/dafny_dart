@@ -48,6 +48,7 @@ public sealed class FunctionEmitter {
     private readonly LocalScope scope = new();
     private readonly Walk? walk;
     private readonly ExpressionEmitter expressions;
+    private readonly BlockEmitter blocks;
 
     public Body(CompiledProgram program, NameTable names, TypeEmitter types, Function function) {
       this.names = names;
@@ -56,6 +57,8 @@ public sealed class FunctionEmitter {
       erasure = new Erasure(function);
       walk = erasure.Loop is { } loop ? Walk.Of(loop, erasure, program, names) : null;
       expressions = new ExpressionEmitter(names, types, erasure, scope, walk);
+      blocks = new BlockEmitter(names, types, erasure, scope, expressions, Result,
+        erasure.Loop is { } around ? new LoopSteps(around, NextStep, Collect) : null);
     }
 
     public bool IsRecursive => erasure.IsRecursive;
@@ -70,70 +73,25 @@ public sealed class FunctionEmitter {
     private string Whole() {
       var body = function.Body!;
       return walk != null ? $"{{\n{Accumulator()}{ForIn(walk)}}}"
-        : erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{Block(body, isLast: true)}}}\n}}"
-        : erasure.NeedsStatements(body) ? $"{{\n{Block(body, isLast: true)}}}"
+        : erasure.Loop != null ? $"{{\n{Accumulator()}while (true) {{\n{blocks.Block(body, isLast: true)}}}\n}}"
+        : erasure.NeedsStatements(body) ? $"{{\n{blocks.Block(body, isLast: true)}}}"
         : $"=> {expressions.Value(body, function.ResultType).Text};";
     }
 
     // What follows the loop stands in the block of the function, so in Dart its variables are in scope in
     // the loop too. The loop variable is in scope only in the loop.
-    private string ForIn(Walk walk) => scope.With(DeclaredIn(walk.AtEnd), () => {
+    private string ForIn(Walk walk) => scope.With(blocks.DeclaredIn(walk.AtEnd), () => {
       var variable = walk.ReadsElement ? Walk.Element : "_";
-      var step = scope.With([variable], () => Block(walk.Step, isLast: true));
-      return $"for (final {variable} in {names.Local(walk.Over)}) {{\n{step}}}\n{Statements(walk.AtEnd, isLast: false)}";
+      var step = scope.With([variable], () => blocks.Block(walk.Step, isLast: true));
+      return $"for (final {variable} in {names.Local(walk.Over)}) {{\n{step}}}\n{blocks.Statements(walk.AtEnd, isLast: false)}";
     });
-
-    // The statements of a Dart block of their own.
-    private string Block(Expression expr, bool isLast) => scope.With(DeclaredIn(expr), () => Statements(expr, isLast));
-
-    // The variables that Statements declares directly in the block, and not in a block inside it.
-    private IEnumerable<string> DeclaredIn(Expression expr) {
-      expr = erasure.Strip(expr);
-      return expr switch {
-        LetExpr let => let.LHSs.Where(pattern => !erasure.IsDropped(pattern)).SelectMany(Bound).Concat(DeclaredIn(let.Body)),
-        ITEExpr conditional => DeclaredIn(conditional.Els),
-        BinaryExpr when erasure.Loop?.Split(expr) is { } operands => DeclaredIn(operands.Tail),
-        _ => [],
-      };
-    }
-
-    private IEnumerable<string> Bound(CasePattern<BoundVar> pattern) =>
-      pattern.Var != null
-        ? [names.Local(pattern.Var)]
-        : pattern.Arguments!.Where(argument => !erasure.IsDropped(argument)).SelectMany(Bound);
-
-    // Every path through the result ends in a return, or in a loop with the next step, which is why an
-    // `if` needs no `else`. The last statement of a loop body is followed by the next step anyway.
-    private string Statements(Expression expr, bool isLast) {
-      expr = erasure.Strip(expr);
-      switch (expr) {
-        case LetExpr let:
-          var finals = let.LHSs.Zip(let.RHSs).Where(pair => !erasure.IsDropped(pair.First))
-            .Select(pair => $"final {Declared(pair.First)} = {expressions.Value(pair.Second, pair.First.Var?.Type).Text};\n");
-          return string.Concat(finals) + Statements(let.Body, isLast);
-        case ITEExpr conditional:
-          return $"if ({expressions.Value(conditional.Test).Text}) {{\n{Block(conditional.Thn, isLast: false)}}}\n"
-            + Statements(conditional.Els, isLast);
-        case NestedMatchExpr match when erasure.NeedsStatements(match):
-          var cases = match.Cases
-            .Select(c => $"case {expressions.Pattern(c.Pat, match.Source.Type)}:\n"
-              + scope.With(expressions.Bound(c.Pat), () => Block(c.Body, isLast: false)));
-          return $"switch ({expressions.Value(match.Source).Text}) {{\n{string.Concat(cases)}}}\n";
-        case FunctionCallExpr call when erasure.Loop is { } loop && loop.IsCall(call):
-          return NextStep(call) + (isLast ? "" : "continue;\n");
-        case BinaryExpr when erasure.Loop?.Split(expr) is { } operands:
-          return Collect(operands.Collected) + Statements(operands.Tail, isLast);
-        default:
-          return $"return {Result(expr)};\n";
-      }
-    }
 
     // One assignment for all parameters: Dart computes every new value before it assigns the first. The
     // sequence of a walk is not assigned, because the for-in loop moves on by itself.
     private string NextStep(FunctionCallExpr call) {
       var changed = function.Ins.Zip(call.Args)
         .Where(pair => !pair.First.IsGhost && pair.First != walk?.Over
-          && !(erasure.Strip(pair.Second) is IdentifierExpr id && id.Var == pair.First))
+          && Loop.IsReassigned(pair.First, pair.Second, erasure))
         .Select(pair => (Name: names.Local(pair.First), Value: expressions.NewValue(pair.Second)))
         .ToList();
       return changed.Count switch {
@@ -197,10 +155,5 @@ public sealed class FunctionEmitter {
       Accumulation.Union => expr is SetDisplayExpr { Elements.Count: 0 },
       _ => false,
     };
-
-    private string Declared(CasePattern<BoundVar> pattern) =>
-      pattern.Var != null
-        ? $"{types.Derived(pattern.Var.Type)} {names.Local(pattern.Var)}"
-        : $"({string.Join(", ", pattern.Arguments!.Select(a => erasure.IsDropped(a) ? "_" : Declared(a)))})";
   }
 }

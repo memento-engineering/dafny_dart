@@ -1,0 +1,4 @@
+input.dfy(11,
+input.dfy(13,
+input.dfy(15,
+Dart backend: unsupported function type: a type argument is no function type, because generic code may keep a value of its type parameter in a field or a collection, which are compared by content; write the function for this function type

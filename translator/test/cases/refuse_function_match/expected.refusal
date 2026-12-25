@@ -1,0 +1,5 @@
+input.dfy(7,
+input.dfy(12,
+input.dfy(13,
+Dart backend: unsupported function type: a function type stands only in a parameter or the result of a private function, in a let variable, in a parameter of a lambda, in a type synonym, and inside another function type that stands in one of these places
+Dart backend: unsupported function type: a tuple holds no function, because a tuple is compared by content and a function has only identity; pass the function on its own

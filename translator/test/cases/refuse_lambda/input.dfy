@@ -1,6 +1,10 @@
-// Lambdas and other function values are outside the compiled subset.
-module Lambdas {
-  function AddOne(n: int): int {
-    ((m: int) => m + 1)(n)
-  }
+// A public function takes no function: a closure written in Dart is not verified.
+module Closures {
+  type Step = int -> int
+
+  function Apply(f: int -> int, n: int): int { n } // refused
+
+  function Many(fs: seq<int -> int>, n: int): int { n } // refused
+
+  function Named(f: Step, n: int): int { n } // refused
 }

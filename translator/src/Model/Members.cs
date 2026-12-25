@@ -18,6 +18,10 @@ public static class Members {
   public static Expression? Receiver(FunctionCallExpr call) =>
     DatatypeOf(call.Function) != null && !IsStatic(call.Function) ? call.Receiver : null;
 
+  /// <summary>The same for a function that is used as a value, as in <c>x.F</c>.</summary>
+  public static Expression? Receiver(MemberSelectExpr select, Function function) =>
+    DatatypeOf(function) != null && !IsStatic(function) ? select.Obj : null;
+
   /// <summary>
   /// The type parameters that the Dart declares on the function. Those of a class are not in scope in
   /// its static methods, so such a method declares them again, ahead of its own.
@@ -29,6 +33,10 @@ public static class Members {
   public static IEnumerable<Type> TypeArguments(FunctionCallExpr call) =>
     IsStatic(call.Function) ? TypeArgumentsInScope(call) : call.TypeApplication_JustFunction;
 
+  /// <summary>The same for a function that is used as a value.</summary>
+  public static IEnumerable<Type> TypeArguments(MemberSelectExpr select, Function function) =>
+    IsStatic(function) ? TypeArgumentsInScope(select, function) : select.TypeApplicationJustMember;
+
   /// <summary>Every type parameter that the body of the function can name.</summary>
   public static IEnumerable<TypeParameter> TypeParametersInScope(Function function) =>
     (DatatypeOf(function)?.TypeArgs ?? []).Concat(function.TypeArgs);
@@ -36,4 +44,8 @@ public static class Members {
   /// <summary>The type arguments of a call, one for each of <see cref="TypeParametersInScope"/>.</summary>
   public static IEnumerable<Type> TypeArgumentsInScope(FunctionCallExpr call) =>
     (DatatypeOf(call.Function) != null ? call.TypeApplication_AtEnclosingClass : []).Concat(call.TypeApplication_JustFunction);
+
+  /// <summary>The same for a function that is used as a value.</summary>
+  public static IEnumerable<Type> TypeArgumentsInScope(MemberSelectExpr select, Function function) =>
+    (DatatypeOf(function) != null ? select.TypeApplicationAtEnclosingClass : []).Concat(select.TypeApplicationJustMember);
 }

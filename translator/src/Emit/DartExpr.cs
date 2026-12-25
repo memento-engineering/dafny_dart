@@ -2,6 +2,8 @@ namespace DafnyDart.Emit;
 
 /// <summary>How tightly a Dart expression binds, from loosest to tightest.</summary>
 public enum Binding {
+  /// <summary><c>(A x) =&gt; e</c>, or with a block for a body.</summary>
+  FunctionLiteral,
   /// <summary><c>c ? a : b</c></summary>
   Conditional,
   /// <summary><c>||</c></summary>
@@ -80,9 +82,21 @@ public readonly record struct DartExpr(string Text, Binding Binds) {
   /// <summary>A prefix operator.</summary>
   public static DartExpr Unary(string op, DartExpr operand) => new($"{op}{operand.Tight}", Binding.Prefix);
 
-  /// <summary>The conditional expression.</summary>
+  /// <summary>
+  /// A function literal with one expression as its body. The body is not in brackets, so its marks for
+  /// <see cref="List"/> are those of the literal.
+  /// </summary>
+  public static DartExpr Arrow(string parameters, DartExpr body) => body with {
+    Text = $"{parameters} => {body.Text}",
+    Binds = Binding.FunctionLiteral,
+  };
+
+  /// <summary>
+  /// The conditional expression. A function literal in either branch gets parentheses, because a reader
+  /// could take what follows its arrow for a part of the conditional.
+  /// </summary>
   public static DartExpr Conditional(DartExpr test, DartExpr then, DartExpr otherwise) =>
-    new($"{test.AtLeast(Binding.Or)} ? {then.AtLeast(Binding.Or)} : {otherwise.Text}", Binding.Conditional) {
+    new($"{test.AtLeast(Binding.Or)} ? {then.AtLeast(Binding.Or)} : {otherwise.AtLeast(Binding.Conditional)}", Binding.Conditional) {
       // A parenthesized operand counts too; that costs a pair of parentheses at worst.
       OpensTypeArguments = test.OpensTypeArguments || then.OpensTypeArguments || otherwise.OpensTypeArguments,
       ClosesTypeArguments = test.ClosesTypeArguments || then.ClosesTypeArguments || otherwise.ClosesTypeArguments,

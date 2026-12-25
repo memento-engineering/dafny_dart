@@ -33,12 +33,12 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
 
   /// <summary>
   /// The loop of a function, or null when it stays as it is. <paramref name="compiled"/> are the compiled
-  /// expressions of its body, <paramref name="calls"/> the calls of the function among them, and
-  /// <paramref name="strip"/> is <see cref="Erasure.Strip"/>.
+  /// expressions of its body, and <paramref name="calls"/> the calls of the function among them.
   /// </summary>
   public static Loop? Of(Function function, IReadOnlyList<Expression> compiled, IReadOnlyList<FunctionCallExpr> calls,
-      System.Func<Expression, Expression> strip) =>
-    AccumulationOf(function, compiled) is { } accumulation && calls.All(call => HasOwnTypeArguments(call) && IsOnThis(call, strip))
+      Erasure erasure) =>
+    AccumulationOf(function, compiled) is { } accumulation && calls.All(call => HasOwnTypeArguments(call) && IsOnThis(call, erasure))
+        && !LambdaNeedsRecursion(function, compiled, calls, erasure)
       ? new Loop(function, accumulation)
       : null;
 
@@ -74,8 +74,25 @@ public sealed record Loop(Function Function, Accumulation Accumulation) {
       .All(pair => pair.First.NormalizeExpand().AsTypeParameter == pair.Second);
 
   // A loop assigns the parameters and cannot assign `this`. Dafny's verdict does not look at the receiver.
-  private static bool IsOnThis(FunctionCallExpr call, System.Func<Expression, Expression> strip) =>
-    Members.Receiver(call) is not { } receiver || strip(receiver) is ThisExpr;
+  private static bool IsOnThis(FunctionCallExpr call, Erasure erasure) =>
+    Members.Receiver(call) is not { } receiver || erasure.Strip(receiver) is ThisExpr;
+
+  // A Dart closure captures a variable and not its value, so a lambda that is kept past its step would
+  // read what a later step assigned. The rule is the same for every form of loop, so a sequence that a
+  // for-in loop would walk counts as well. A call inside a lambda is no step of the loop around it.
+  private static bool LambdaNeedsRecursion(Function function, IReadOnlyList<Expression> compiled,
+      IReadOnlyList<FunctionCallExpr> calls, Erasure erasure) {
+    var reassigned = calls.SelectMany(call => function.Ins.Zip(call.Args))
+      .Where(pair => !pair.First.IsGhost && IsReassigned(pair.First, pair.Second, erasure))
+      .Select(pair => (IVariable)pair.First).ToHashSet();
+    return compiled.OfType<LambdaExpr>().SelectMany(lambda => erasure.Compiled(lambda.Body)).Any(expr =>
+      expr is IdentifierExpr id && reassigned.Contains(id.Var)
+      || expr is FunctionCallExpr call && call.Function == function);
+  }
+
+  /// <summary>Whether a recursive call passes anything but the parameter itself in the place of a parameter.</summary>
+  public static bool IsReassigned(Formal parameter, Expression argument, Erasure erasure) =>
+    !(erasure.Strip(argument) is IdentifierExpr id && id.Var == parameter);
 
   /// <summary>Whether an expression is a call of the function to itself.</summary>
   public bool IsCall(Expression expr) => expr is FunctionCallExpr call && call.Function == Function;

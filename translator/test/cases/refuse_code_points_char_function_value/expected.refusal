@@ -1,0 +1,2 @@
+input.dfy(10,
+Dart backend: unsupported type argument 'char' of 'Wrapped': 'Wrapped' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Wrapped' for string

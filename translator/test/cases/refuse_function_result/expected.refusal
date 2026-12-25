@@ -1,0 +1,3 @@
+input.dfy(3,
+input.dfy(6,
+Dart backend: unsupported function type: a public function returns no function, because no proof covers a call of it from Dart; return a value instead, or leave the function out of the module's default export set

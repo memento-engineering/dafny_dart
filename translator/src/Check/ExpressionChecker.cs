@@ -59,9 +59,13 @@ public sealed class ExpressionChecker {
       case MemberSelectExpr select when refused.Contains(select.Member)
           || select.Member.EnclosingClass is { } type && refused.Contains(type):
         return;
+      case LambdaExpr { Reads.Expressions.Count: > 0 }:
+        Refuse(expr, "function value",
+          "a lambda with a reads clause can read the heap, which is outside the compiled subset; leave the clause out");
+        return;
     }
 
-    if (!types.Check(expr.Type, expr.Origin)) {
+    if (!CheckType(expr)) {
       return;
     }
 
@@ -88,6 +92,8 @@ public sealed class ExpressionChecker {
       case LetExpr let: VisitLet(let, statement); break;
       case NestedMatchExpr match: VisitMatch(match, statement); break;
       case FunctionCallExpr call: VisitCall(call); break;
+      case ApplyExpr call: VisitAll(call.Args.Prepend(call.Function)); break;
+      case LambdaExpr lambda: VisitLambda(lambda); break;
       case DatatypeValue value: VisitAll(Erasure.CompiledArguments(value.Ctor!.Formals, value.Arguments)); break;
       case MemberSelectExpr select: VisitMember(select); break;
       case SeqDisplayExpr display: VisitAll(display.Elements); break;
@@ -100,6 +106,13 @@ public sealed class ExpressionChecker {
       default: RefuseKind(expr); break;
     }
   }
+
+  // The type of an expression is Dafny's own, so an arrow in it is not one that the author wrote.
+  private bool CheckType(Expression expr) => types.Check(expr.Type, expr.Origin, FunctionPlace.Open, isInferred: true);
+
+  // Dafny infers the type of a variable that the author wrote none for.
+  private bool CheckType(BoundVar variable, FunctionPlace place) =>
+    types.Check(variable.Type, variable.Origin, place, isInferred: !variable.IsTypeExplicit);
 
   // The functions of a refused type are refused along with it.
   private bool IsRefused(Function function) =>
@@ -150,14 +163,11 @@ public sealed class ExpressionChecker {
   // The nodes that get a phrase of their own, and the default for all the others.
   private void RefuseKind(Expression expr) {
     switch (expr) {
-      case LambdaExpr or ApplyExpr:
-        Refuse(expr, "function value", "function values are outside the compiled subset; call a named function");
-        break;
       case MapComprehension:
         Refuse(expr, "map comprehension", "map comprehensions are deferred");
         break;
       case SeqConstructionExpr:
-        Refuse(expr, "sequence construction", "it needs a function value; write a recursive function");
+        Refuse(expr, "sequence construction", "sequence constructions are deferred; write a recursive function");
         break;
       case DatatypeUpdateExpr:
         Refuse(expr, "datatype update", "datatype updates are deferred; construct the value");
@@ -238,7 +248,7 @@ public sealed class ExpressionChecker {
       case ResolvedOp.Lt or ResolvedOp.Le or ResolvedOp.Gt or ResolvedOp.Ge:
       case ResolvedOp.Add or ResolvedOp.Sub or ResolvedOp.Mul or ResolvedOp.Div or ResolvedOp.Mod:
         // An operand of another numeric type is refused for its type.
-        if (types.Check(binary.E0.Type, binary.E0.Origin) && !IsNumber(binary.E0.Type)) {
+        if (CheckType(binary.E0) && !IsNumber(binary.E0.Type)) {
           RefuseKind(binary);
         } else {
           VisitAll([binary.E0, binary.E1]);
@@ -302,10 +312,43 @@ public sealed class ExpressionChecker {
     VisitAll(Erasure.CompiledArguments(call.Function.Ins, call.Args));
   }
 
+  // The body of a lambda is a body of its own, so it may start with a let.
+  private void VisitLambda(LambdaExpr lambda) {
+    var mark = scope.Enter();
+    foreach (var parameter in lambda.BoundVars) {
+      CheckType(parameter, FunctionPlace.Open);
+      scope.Declare(parameter);
+    }
+
+    Visit(lambda.Body, statement: true);
+    scope.Leave(mark);
+  }
+
+  private void VisitFunctionValue(MemberSelectExpr select, Function function) {
+    if (!program.Contains(function)) {
+      Refuse(select, $"function '{function.Name}'", "it is declared outside the translated program");
+      return;
+    }
+
+    if (function.Ins.FirstOrDefault(p => !p.IsGhost && p.IsNameOnly) is { } named) {
+      Refuse(select, $"function value '{function.Name}'",
+        $"it has the named parameter '{named.Name}', and the positional type of a function value cannot name it; "
+        + $"write a lambda that calls '{function.Name}' instead");
+    }
+
+    types.CheckTypeArguments(select, function);
+    if (Members.Receiver(select, function) is { } receiver) {
+      Visit(receiver);
+    }
+  }
+
   private void VisitMember(MemberSelectExpr select) {
     switch (select.Member) {
       case { IsGhost: true }:
         RefuseKind(select);
+        break;
+      case Function function:
+        VisitFunctionValue(select, function);
         break;
       case DatatypeDiscriminator when known.Of(select.Obj) == Datatypes.TestedBy(select):
         Refuse(select, $"discriminator '{select.Member.Name}'",
@@ -338,7 +381,7 @@ public sealed class ExpressionChecker {
   private void VisitSelect(SeqSelectExpr select) {
     var isString = TypeFacts.IsString(select.Seq.Type);
     var isMap = select.Seq.Type.AsMapType != null;
-    if (!types.Check(select.Seq.Type, select.Seq.Origin)) {
+    if (!CheckType(select.Seq)) {
       // the collection itself is refused
     } else if (isString && !program.CodePoints) {
       Refuse(select, select.SelectOne ? "string index" : "string slice", StringReason);
@@ -440,9 +483,11 @@ public sealed class ExpressionChecker {
       }
     }
 
-    foreach (var variable in let.LHSs.SelectMany(p => p.Vars).Where(v => !v.IsGhost)) {
-      types.Check(variable.Type, variable.Origin);
-      scope.Declare(variable);
+    foreach (var pattern in let.LHSs) {
+      foreach (var variable in pattern.Vars.Where(v => !v.IsGhost)) {
+        CheckType(variable, pattern.Var != null ? FunctionPlace.Open : FunctionPlace.Elsewhere);
+        scope.Declare(variable);
+      }
     }
 
     Visit(let.Body, statement: true);
@@ -460,7 +505,8 @@ public sealed class ExpressionChecker {
       return;
     }
 
-    if (types.Check(match.Source.Type, match.Source.Origin)
+    // Dart has patterns for data only, so a function type is refused here.
+    if (types.Check(match.Source.Type, match.Source.Origin, FunctionPlace.Elsewhere, isInferred: true)
         && MatchCoverage.Missing(match.Source.Type, match.Cases.Select(c => c.Pat)) is { } missing) {
       Refuse(match, "match", $"no case for {missing}, which Dart cannot know is impossible; write the case out");
     } else if (known.IsNarrow(match.Source) || known.LooksAtKnownField(match)) {

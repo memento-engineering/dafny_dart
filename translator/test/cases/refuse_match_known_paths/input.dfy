@@ -38,4 +38,24 @@ module Known {
       (match (option, flag) case (None, _) => 0 case (Some(value), _) => value)
     else 0
   }
+
+  // Dart infers the type of a lambda that is called where it stands from what it returns.
+  function Applied(n: int): int {
+    match ((m: int) => Some(m))(n) case None => 0 case Some(value) => value
+  }
+  function AppliedStatement(n: int): int {
+    match ((m: int) => Some(m))(n) case Some(value) => (var next := value + 1; next) case None => 0
+  }
+  function AppliedBlock(n: int): int {
+    match ((m: int) => (var next := m + 1; Some(next)))(n) case None => 0 case Some(value) => value
+  }
+  function AppliedTwice(n: int): int {
+    match ((a: int) => (b: int) => Some(a + b))(n)(n) case None => 0 case Some(value) => value
+  }
+  function AppliedChoice(n: int, up: bool): int {
+    match (if up then (m: int) => Some(m + 1) else (m: int) => Some(m))(n) case None => 0 case Some(value) => value
+  }
+  function AppliedTuple(n: int): int {
+    match ((m: int) => (Some(m), m))(n) case (None, _) => 0 case (Some(value), _) => value
+  }
 }
