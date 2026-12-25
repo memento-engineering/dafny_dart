@@ -15,7 +15,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - an-empty-collection-is-a-dart-constant-and-can-be-a-default-value
   bead: "dfd-lbw"
   legacy-id: null
 ---
