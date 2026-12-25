@@ -93,9 +93,12 @@ The file starts with this header.
     capital, as in `Type_`;
   - a `+` between two string literals;
   - a private declaration that nothing uses: a function, a type, the class of a constructor or an
-    enum value;
+    enum value. For a datatype that is [only provided](#public-and-private) this covers its private
+    constructor and the classes of its constructors too, and the getter of a field that every
+    constructor has, when the Dafny reads that field only through `match`;
   - a default value that nothing uses: a parameter of a private function or constructor that no Dart
-    call gives a value, also when the type of the constructor is used;
+    call gives a value, also when the type of the constructor is used. The constructors of a datatype
+    that is only provided are private;
   - angle brackets in a doc comment inside a `~~~` block or a link target `](<...>)`, which are kept
     as written; use a block with backticks.
 
@@ -179,6 +182,12 @@ enum value `default_` and a parameter `final` becomes `final_`.
 - For a datatype field only, the members every Dart object has: `hashCode runtimeType toString
   noSuchMethod`.
 
+**Hidden fields.** A field of a datatype that is [only provided](#public-and-private) gets one `_`
+in front of the name that the rules above give it: `kind` becomes `_kind`, and `final` becomes
+`_final_`. The class of a constructor of such a datatype is named like a private declaration, `Circle` as
+`_Circle`. The underscore is added after the other rules, so that the name without it is one Dart
+takes: generated code passes a hidden `nameonly` field under that name.
+
 **Local names and library names.** In Dafny a variable `edges` and a function `Edges` never meet.
 In Dart both are `edges`, and the variable would hide the function. A parameter, let variable,
 pattern variable or quantifier variable whose Dart name equals the Dart name of a top-level
@@ -205,7 +214,8 @@ Dart name. A variable with the name of a type parameter of its function is refus
 hide the type from the code below it. All top-level Dart names share one namespace, across modules:
 functions, types and the constructors that become classes. Enum values and fields are checked within
 their type. `Local` as a constructor of two datatypes is refused, because both would be `class
-Local`.
+Local`. The constructors of a datatype that is only provided become classes even when none of them
+has an argument, so two such datatypes with a constructor `Red` are refused as well.
 
 **Shadowing.** A let variable, pattern variable or quantifier variable with the name of another
 variable in scope is refused. Dart does not allow two variables of one name in one block, and the
@@ -221,7 +231,8 @@ like a function), `loops_accumulator_name`, `quantifier_type_names`, `refuse_nam
 `refuse_type_named_main`, `refuse_type_named_other`, `refuse_type_named_value`,
 `refuse_type_named_private_value`, `refuse_type_named_values`, `refuse_type_named_hash_code`,
 `refuse_type_named_runtime_type`, `refuse_type_named_to_string`,
-`refuse_type_named_no_such_method`, `refuse_accumulator_name`.
+`refuse_type_named_no_such_method`, `refuse_accumulator_name`,
+`exports_provides` (hidden fields), `refuse_hidden_class_collision`, `refuse_hidden_field_name`.
 
 ## Public and private
 
@@ -239,8 +250,74 @@ declarations Dart can reach, and those must be safe to call with any argument.
 
 A private declaration gets a leading `_` in Dart: `Head` becomes `_head`, a datatype `Cursor`
 becomes `_Cursor`. Dart then keeps it inside the library. Because the whole file is one library,
-every module of the file can still use it. `provides` and `reveals` both make a declaration
-public; Dart has no way to show a type and hide its constructors that is worth the extra shape.
+every module of the file can still use it.
+
+**A datatype that is only provided shows its name and nothing inside it.** An export set that
+`reveals` a datatype shows it whole. One that `provides` it shows the name alone, and Dart callers
+can neither build a value, nor read a field, nor match on a constructor. They get values from the
+functions of the library, hand them back, compare them with `==` and print them. One `reveals` is
+enough: a datatype that the default export set or any set it extends reveals is public whole, also
+when another of those sets only provides it.
+
+```dafny
+module Drawing {
+  export provides Light, Shape, Graph, Start, Round, Build
+
+  datatype Light = Red | Green
+  datatype Shape = Circle(name: string) | Square(name: string, side: string)
+  datatype Graph = Graph(nodes: seq<string>, nameonly final: bool)
+
+  function Start(): Light { Red }
+  function Round(name: string): Shape { Circle(name) }
+  function Build(nodes: seq<string>): Graph { Graph(nodes, final := false) }
+}
+```
+
+```dart
+sealed class const Light();
+
+final class const _Red() extends Light {
+  // ...
+}
+
+sealed class const Shape() {
+  String get _name;
+}
+
+final class const _Circle(@override final String _name) extends Shape {
+  // ...
+}
+
+final class const Graph._(
+  final ValueSeq<String> _nodes, {
+  required final bool _final_,
+}) {
+  // ...
+}
+
+Light start() => const _Red();
+
+Shape round(String name) => _Circle(name);
+
+Graph build(ValueSeq<String> nodes) => Graph._(nodes, final_: false);
+```
+
+(`_Green` and `_Square` are like the classes shown.)
+
+- With one constructor the class keeps its public name, and its constructor is the private `Graph._`.
+- With several constructors the sealed class keeps its public name, and the class of each
+  constructor is private.
+- When no constructor has an argument the datatype gets that sealed shape too, also with a single
+  constructor, and is never an enum.
+- Every field is private; see [Names](#names) for its name.
+
+Why the fields as well as the constructors: Dafny hides both from a module that imports a provided
+type, and Dart then shows what Dafny shows. Why no enum: a Dart enum always shows its values, through
+`values` and by name. `==`, `hashCode` and `toString` stay as they are, so a value still goes into a
+collection, and `toString` still prints the fields.
+
+This is a rule for datatypes. A newtype and a type synonym that are only provided are as public in
+Dart as revealed ones.
 
 **A public function must be total.** The translator refuses
 
@@ -253,10 +330,11 @@ A bounded newtype is allowed in a public parameter. Its Dart type is made throug
 that checks the range; see [Bounded newtypes](#bounded-newtypes). Result types are never
 restricted.
 
-A public datatype is allowed in a public parameter too, and its constructor is public. A Dart
-caller can therefore build any value of the type, not only the ones the library's functions
-return. A function that takes the datatype must be total for all of them, as the rule above says,
-and a lemma about the values that some function returns says nothing about a value built by hand.
+A public datatype is allowed in a public parameter too. When it is revealed, a Dart caller can
+build any value of the type, not only the ones the library's functions return, and a lemma about the
+values that some function returns says nothing about a value built by hand. When it is only provided,
+every value a caller has came from a function of the library. A public function that takes the
+datatype must be total in both cases: Dafny proves nothing about which of its values a caller passes.
 
 **A private function may have a precondition.** Its `requires` clause is erased like every other
 specification. Every caller is Dafny code, and Dafny proved the precondition at each call.
@@ -301,6 +379,9 @@ tuple components and type synonyms. `seq` counts for `ValueSeq`, `set` for `Valu
 for `ValueMap` and `real` for `Rational`. With `--code-points`, `string` counts for `ValueString`;
 without it a string needs no export.
 
+The hidden fields of a datatype that is only provided count too, because the datatype is public. The
+line can then name a type that a caller meets nowhere else, and a name too many there does no harm.
+
 ```dafny
 module Index {
   export
@@ -324,8 +405,9 @@ export 'package:dafny_values/dafny_values.dart' show ValueMap, ValueSeq;
 of the runtime package are never exported. A library without such a public signature has no
 `export` line.
 
-Cases: `erasure`, `modules`, `exports_extend`, `runtime_export`, `runtime_export_code_points`,
-`reals`, `strings_code_points`, `refuse_public_requires`, `refuse_nat_parameter`.
+Cases: `erasure`, `modules`, `exports_extend`, `exports_provides`, `runtime_export`,
+`runtime_export_code_points`, `reals`, `strings_code_points`, `refuse_public_requires`,
+`refuse_nat_parameter`.
 
 ## Types
 
@@ -389,6 +471,9 @@ else; [Dot shorthands](#dot-shorthands) lists the places. A discriminator `light
 
 Why: an enum is what a Dart author would write, its equality is already structural, and a `switch`
 over it is checked for exhaustiveness.
+
+A datatype that is only provided is written as [a sealed class](#several-constructors-a-sealed-class)
+instead, because an enum always shows its values; see [Public and private](#public-and-private).
 
 ### One constructor: a final class
 
@@ -465,7 +550,10 @@ keeps `match` honest after translation.
 ### The header and the members of a class
 
 1. The header. For a final class it is `final class const C(...)`, followed by `extends D` under a
-   sealed parent. The parameters are the fields, in Dafny's order, each `final`. A field that
+   sealed parent. For a datatype with one constructor that is
+   [only provided](#public-and-private) the constructor is private, `final class const C._(...)`,
+   with type parameters in front of the dot. The parameters are the fields, in Dafny's order, each
+   `final`. A field that
    implements a shared getter (see below) has `@override` in front of `final`. A field is
    positional unless the Dafny makes it `nameonly` or gives it a default value; see
    [Parameters](#parameters). For a sealed parent the header is `sealed class const D()`.
@@ -536,7 +624,8 @@ lists its arguments in the order of the fields, each by position or by name as t
 declares it. A call to a constructor of a generic datatype names its type arguments; see
 [Type arguments](#type-arguments). A constructor without arguments is called with `const` when its
 type arguments contain no type parameter: `const Rejected()`, `const None<String>()`, but
-`None<T>()` inside a function that is generic in `T`.
+`None<T>()` inside a function that is generic in `T`. The private
+constructor of a datatype that is only provided is called as `C._(...)`, and as `C<A>._(...)` with type arguments.
 
 ### Fields
 
@@ -580,7 +669,8 @@ the datatype is generic. Under a negation it is `e is! C`. On an enum it is `e =
 datatype with one constructor it is `true`.
 
 Cases: `datatype_enum`, `datatype_record`, `datatype_sealed`, `datatype_generic`,
-`datatype_recursive`, `probe`, `named_parameters`, `default_parameters`, `refuse_partial_field`.
+`datatype_recursive`, `exports_provides`, `probe`, `named_parameters`, `default_parameters`,
+`refuse_partial_field`.
 
 ## Bounded newtypes
 
@@ -744,6 +834,13 @@ String plain(Edge edge) => describe(edge, ' -> ');
 Note flagged(String text) => Note(text, kind: .obsoletes, pinned: true);
 ```
 
+**Private constructors.** The constructors of a datatype that is [only provided](#public-and-private)
+keep the form that the Dafny declares, and the same refusals hold for them. A hidden field that is
+`nameonly` is declared under its private name and passed under its public one: `nameonly kind: Kind` is
+`required final Kind _kind`, and a call says `kind: value`. Dart allows a private name there because
+the parameter declares a field. Only generated code makes these calls. The form is kept so that one
+rule holds for every parameter.
+
 **Order.** Dart wants the required positional parameters first, then either the optional
 positional ones or the named ones. Dafny already puts nothing but `nameonly` parameters and
 parameters with a default value after a `nameonly` parameter. The translator refuses the two
@@ -794,7 +891,8 @@ Imports produce nothing, opened or renamed, because everything is in one library
 is `join(x)`.
 
 Cases: every case with `expected.dart`; `strings` has no module; `modules` has two; `imports`,
-`includes`, `arguments`, `named_parameters`, `default_parameters`, `refuse_default_order`,
+`includes`, `arguments`, `named_parameters`, `default_parameters`,
+`exports_provides`, `refuse_default_order`,
 `refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`,
 `refuse_default_type_parameter`, `refuse_default_type_parameter_synonym`,
 `refuse_field_default_type_parameter`, `refuse_real_default`, `refuse_real_field_default`,
@@ -992,6 +1090,12 @@ comprehension and a `var` that holds the test. A failed test teaches it nothing,
 `if o.None? then ... else match o ...` is accepted. In a loop the same rules hold within one step;
 a tail call ends the step.
 
+A hidden field of a variable counts like the variable, and so does a hidden field of that field: Dart
+gives a private final field the type that a test found, and never a public one. So after
+`panel.lamp.On?` on a datatype that is only provided, a `match` on `panel.lamp` is refused. A `match`
+on `panel` itself is refused there when a pattern tests the field or binds it to a variable that is
+used, because Dart gives the field its narrower type inside the pattern too.
+
 Use one `match` instead of the test. Where the test has to stay, a new variable starts afresh:
 
 ```dafny
@@ -1003,8 +1107,9 @@ else
   case Some(text) => text
 ```
 
-Cases: `match_known_constructor`, `refuse_match_after_test`, `refuse_match_known_paths`,
-`refuse_known_discriminator`, `refuse_unrelated_equality`, `refuse_constant_condition`.
+Cases: `match_known_constructor`, `match_hidden_field`, `refuse_match_after_test`, `refuse_match_known_paths`,
+`refuse_match_after_field_test`, `refuse_known_discriminator`, `refuse_unrelated_equality`,
+`refuse_constant_condition`.
 
 ## Recursion and loops
 
@@ -2213,7 +2318,9 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `negative_zero` | negation and products of bounded newtypes that are zero |
 | `strings_empty` | `[]` as a string; a character beyond U+FFFF typed in both kinds of literal |
 | `match_known_constructor` | a match on a new variable after a test; a `switch` statement whose last case covers the rest; tests that tell Dart nothing; an unused comprehension variable |
+| `match_hidden_field` | what stays accepted after a test on a hidden field: a match on a new variable, and one on the owner that leaves the field out; a match, a second test and an equality after a test on a public field, and a match after one on a tuple component |
 | `exports_extend` | an export set that extends another; a private function with a precondition next to it |
+| `exports_provides` | datatypes that are only provided, in each of the three shapes: private constructors, classes and fields; a hidden `nameonly` field, one with a default value and one named `final`; the export of a type that only a hidden field uses; datatypes that one extended set reveals and another only provides |
 | `ghost_members` | ghost members of a datatype; `least`, `greatest` and `twostate` predicates; `older` |
 | `loops` | tail calls as loops: one parameter and several, new values that read each other, `let` and `match` in a loop, `continue`, a ghost parameter, a recursive call in a ghost variable, `{:tailrecursion}`, a call that changes nothing |
 | `loops_accumulators` | `+`, `-` and `*` on `int` around the call, on either side; a branch that only calls; a start value other than the literal; calls in the branches of an `if` |
@@ -2260,6 +2367,8 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_let_such_that` | `:\|` |
 | `refuse_let_in_expression` | a let as an operand |
 | `refuse_name_collision` | two constructors that would be one Dart class |
+| `refuse_hidden_class_collision` | two datatypes without arguments that are only provided and share a constructor; two enums beside them that may |
+| `refuse_hidden_field_name` | a hidden field with the Dart name of a hidden class |
 | `refuse_shadowing` | a let variable with the name of a parameter |
 | `refuse_partial_field` | a dot on a field that one constructor lacks |
 | `refuse_missing_case` | a match that Dafny proved complete without writing every case |
@@ -2276,7 +2385,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_default_order` | a parameter without a default value after one that has a default |
 | `refuse_default_mixed` | a positional default next to a `nameonly` parameter, on either side of it |
 | `refuse_default_constant` | default values that are not Dart constants, a collection with an element among them |
-| `refuse_field_defaults` | the same three on the fields of constructors |
+| `refuse_field_defaults` | the same three on the fields of constructors; the third also on a datatype that is only provided |
 | `refuse_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a parameter, at the top, below the top and inside a constructor call |
 | `refuse_default_type_parameter_synonym` | the same with the type parameter behind a type synonym, which is refused as well |
 | `refuse_field_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a field |
@@ -2286,8 +2395,9 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_match_statement_loop` | the same in a loop, on a tuple with a string |
 | `refuse_match_after_test` | a match on a variable after its discriminator |
 | `refuse_match_known_paths` | every other way in which Dart learns a constructor before a match |
-| `refuse_known_discriminator` | a discriminator that is always true |
-| `refuse_unrelated_equality` | an equality that is never true |
+| `refuse_match_after_field_test` | a match on a hidden field after a test or a pattern on it, one with alternatives among them; the same on a hidden field of a hidden field and on one that every constructor has; a match on the owner that tests or binds the field |
+| `refuse_known_discriminator` | a discriminator that is always true, on a variable and on a hidden field |
+| `refuse_unrelated_equality` | an equality that is never true, on a variable and on a hidden field |
 | `refuse_constant_condition` | an `if` on the discriminator of a one-constructor datatype |
 | `refuse_duplicate_key` | a map display with one key twice |
 | `refuse_bare_constructor_pattern` | a constructor pattern without its arguments |
@@ -2361,9 +2471,10 @@ this package serves a subset and is not Dafny's.
 - **A bounded newtype checks once.** `Rate(250)` throws a `RangeError`; a `Rate` in hand is in
   range. Casting an `int` to the extension type, or calling a function through `dynamic`, skips the
   check and is the caller's own risk.
-- **A datatype can be built by hand.** Its constructor is public. Whatever a lemma proves about
-  the values that a function of the library returns does not hold for a value a caller puts
-  together.
+- **A revealed datatype can be built by hand.** Its constructor is public. Whatever a lemma proves
+  about the values that a function of the library returns does not hold for a value a caller puts
+  together. A datatype that is only provided cannot be built, read or matched by a caller: its values
+  come from the functions of the library, and so do the answers about them.
 - **A map lookup does not return null.** `m[k]` throws for a missing key; `m.lookup(k)` returns
   null.
 - **Some recursion uses the Dart stack.** A function that became a loop takes an input of any
@@ -2398,8 +2509,6 @@ refusal until a case covers it.
 
 Some simplifications are not refusals and may be revisited.
 
-- A type that is exported with `provides` only is as public in Dart as one exported with
-  `reveals`, constructor included.
 - An accumulator over a set, with union or difference, an accumulator over a `real` and an
   accumulator over a bounded newtype stay recursive.
 - The note `Recursive: ...` is on the function that calls itself only. Its callers, and functions

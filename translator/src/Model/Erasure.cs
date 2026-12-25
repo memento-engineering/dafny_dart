@@ -124,7 +124,7 @@ public sealed class Erasure {
     NestedMatchExpr e => [e.Source, .. e.Cases.Select(c => c.Body)],
     // The one constructor of a datatype needs no test, so nothing is left of the operand.
     MemberSelectExpr { Member: DatatypeDiscriminator } e
-      when Datatypes.ShapeOf(Datatypes.TestedBy(e).EnclosingDatatype!) == DatatypeShape.Record => [],
+      when Datatypes.IsRecord(Datatypes.TestedBy(e).EnclosingDatatype!) => [],
     // The membership `x in c` that draws the variable is not a use of it.
     ComprehensionExpr e when CollectionRange.Of(e) is { } range => [range.Source, .. range.Conditions, e.Term],
     ComprehensionExpr e => e.Range == null ? [e.Term] : [e.Range, e.Term],

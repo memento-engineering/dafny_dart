@@ -38,13 +38,13 @@ public sealed partial class ExpressionEmitter {
       return $"({string.Join(", ", fields.Select(f => Pattern(f.Pattern, f.Type)))})";
     }
 
-    var shape = Datatypes.ShapeOf(datatype);
+    var shape = names.ShapeOf(datatype);
     if (shape == DatatypeShape.Enum) {
       return EnumValue(ctor, place);
     }
 
     var arguments = fields.Where(f => !MatchesAnything(f.Pattern)).Select(f => {
-      var field = names.Field(f.Field);
+      var field = names.Field(datatype, f.Field);
       var inner = Pattern(f.Pattern, f.Type, f.Field.Type);
       return inner == $"final {field}" ? $":{inner}" : $"{field}: {inner}";
     });

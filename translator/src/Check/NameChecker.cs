@@ -12,7 +12,7 @@ public sealed class NameChecker {
   public NameChecker(CompiledProgram program, Refusals refusals) {
     this.program = program;
     this.refusals = refusals;
-    names = new NameTable(program.CodePoints);
+    names = new NameTable(program);
   }
 
   /// <summary>Builds the name table of the library.</summary>
@@ -27,10 +27,10 @@ public sealed class NameChecker {
 
     // Fields are compared with the names of types, so they wait until all types are in the table.
     var types = accepted.OfType<TopLevelDecl>()
-      .Concat(accepted.OfType<DatatypeDecl>().Where(d => Datatypes.ShapeOf(d) == DatatypeShape.Sealed)
+      .Concat(accepted.OfType<DatatypeDecl>().Where(d => program.ShapeOf(d) == DatatypeShape.Sealed)
         .SelectMany(d => d.Ctors).Cast<Declaration>())
       .Where(d => NameRules.Problem(d.Name) == null)
-      .Select(d => TopLevelName(d.Name, program.IsPublic(d is DatatypeCtor c ? c.EnclosingDatatype! : d)))
+      .Select(d => TopLevelName(d.Name, d is DatatypeCtor c ? ShowsConstructors(c.EnclosingDatatype!) : program.IsPublic(d)))
       .ToHashSet();
     foreach (var datatype in accepted.OfType<DatatypeDecl>()) {
       CheckTypeParameters(datatype.TypeArgs);
@@ -47,12 +47,12 @@ public sealed class NameChecker {
   }
 
   private void AddConstructors(DatatypeDecl datatype) {
-    switch (Datatypes.ShapeOf(datatype)) {
+    switch (program.ShapeOf(datatype)) {
       case DatatypeShape.Record:
         break; // the class has the name of the type
       case DatatypeShape.Sealed:
         foreach (var ctor in datatype.Ctors) {
-          AddTopLevel(ctor, ctor.Name, program.IsPublic(datatype));
+          AddTopLevel(ctor, ctor.Name, ShowsConstructors(datatype));
         }
 
         break;
@@ -76,6 +76,8 @@ public sealed class NameChecker {
         break;
     }
   }
+
+  private bool ShowsConstructors(DatatypeDecl datatype) => program.IsPublic(datatype) && !program.IsProvidedOnly(datatype);
 
   private void AddTopLevel(Declaration declaration, string dafnyName, bool isPublic) {
     if (RefusesSpelling(declaration.Name, declaration.NameNode.Origin)) {
@@ -122,7 +124,7 @@ public sealed class NameChecker {
         continue;
       }
 
-      var name = names.Field(field);
+      var name = names.Field(ctor.EnclosingDatatype, field);
       if (types.Contains(name)) {
         Refuse(field.Origin, name, "the field would hide a type of the Dart library inside its class; rename one");
       } else if (!taken.Add(name)) {
