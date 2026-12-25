@@ -11,14 +11,19 @@ public sealed partial class ExpressionEmitter {
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly Erasure erasure;
+  private readonly Walk? walk;
   private bool inFull;
   private bool inConstant;
 
-  /// <summary>Creates the emitter for the body that <paramref name="erasure"/> was made for.</summary>
-  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure) {
+  /// <summary>
+  /// Creates the emitter for the body that <paramref name="erasure"/> was made for. In a
+  /// <paramref name="walk"/> the first element of the sequence is the loop variable.
+  /// </summary>
+  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure, Walk? walk = null) {
     this.names = names;
     this.types = types;
     this.erasure = erasure;
+    this.walk = walk;
   }
 
   /// <summary>The Dart whose value is the value of the Dafny expression, in the Dart type of its type.</summary>
@@ -32,7 +37,7 @@ public sealed partial class ExpressionEmitter {
   public DartExpr Value(Expression expr, Type? place) {
     expr = erasure.Strip(expr);
     return Real(expr) ?? Arithmetic(expr) ?? expr switch {
-      StringLiteralExpr literal => DartExpr.Primary(StringLiteral.Of(literal)),
+      StringLiteralExpr literal => String(literal, place),
       LiteralExpr { Value: bool value } => DartExpr.Primary(value ? "true" : "false"),
       IdentifierExpr id => DartExpr.Primary(names.Local(id.Var)),
       UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.BoolNot } not => Not(not.E),
@@ -73,7 +78,7 @@ public sealed partial class ExpressionEmitter {
     // One `const` in front makes everything inside it constant.
     var isCall = TypeFacts.Newtype(expr.Type) != null
       || (expr is SeqDisplayExpr or SetDisplayExpr or MapDisplayExpr && !TypeFacts.IsString(expr.Type))
-      || expr is DatatypeValue { Ctor: { } ctor } && Datatypes.ShapeOf(ctor.EnclosingDatatype!) != DatatypeShape.Enum;
+      || expr is DatatypeValue { Ctor: { } ctor } && names.ShapeOf(ctor.EnclosingDatatype!) != DatatypeShape.Enum;
     return isCall ? $"const {value}" : value;
   }
 
@@ -95,8 +100,8 @@ public sealed partial class ExpressionEmitter {
         return Discriminator(select, negated: true);
       case BinaryExpr { ResolvedOp: ResolvedOp.NotInSeq or ResolvedOp.NotInSet or ResolvedOp.NotInMap } membership:
         return Contains(membership);
-      case BinaryExpr comparison when EmptinessTest(comparison) is { } test:
-        return test.Collection.Dot(test.IsEmpty ? "isNotEmpty" : "isEmpty");
+      case BinaryExpr comparison when EmptinessTest.Of(comparison, erasure) is { } test:
+        return Value(test.Collection).Dot(test.IsEmpty ? "isNotEmpty" : "isEmpty");
       default:
         return DartExpr.Unary("!", Value(expr));
     }
@@ -148,15 +153,17 @@ public sealed partial class ExpressionEmitter {
       return DartExpr.Primary($"({Arguments(Erasure.CompiledArguments(ctor.Formals, value.Arguments))})");
     }
 
-    var shape = Datatypes.ShapeOf(datatype);
+    var shape = names.ShapeOf(datatype);
     if (shape == DatatypeShape.Enum) {
       return DartExpr.Primary(EnumValue(ctor, place));
     }
 
-    var arguments = Arguments(ctor.Formals, value.Arguments, NameTable.Field);
+    var arguments = Arguments(ctor.Formals, value.Arguments, names.FieldArgument);
     var isConst = arguments == "" && !inConstant && Constants.IsClosed(value.Type);
     var name = names.Of(shape == DatatypeShape.Record ? datatype : ctor);
-    return DartExpr.Primary($"{(isConst ? "const " : "")}{name}{types.DerivedArguments(value.Type.NormalizeExpand().TypeArgs)}({arguments})");
+    var constructor = shape == DatatypeShape.Record && names.IsProvidedOnly(datatype) ? "._" : "";
+    return DartExpr.Primary($"{(isConst ? "const " : "")}{name}{types.DerivedArguments(value.Type.NormalizeExpand().TypeArgs)}"
+      + $"{constructor}({arguments})");
   }
 
   private DartExpr Member(MemberSelectExpr select) {
@@ -167,7 +174,7 @@ public sealed partial class ExpressionEmitter {
         return Value(select.Obj).Dot($"${int.Parse(component.Name) + 1}");
       case DatatypeDestructor { EnclosingClass: DatatypeDecl datatype } field
           when Datatypes.IsInEveryConstructor(datatype, field.Name):
-        return Value(select.Obj).Dot(NameTable.Field(field.CorrespondingFormals[0]));
+        return Value(select.Obj).Dot(names.Field(datatype, field.CorrespondingFormals[0]));
       case SpecialField { SpecialId: SpecialField.ID.Keys }:
         return Value(select.Obj).Dot("keys");
       case SpecialField { SpecialId: SpecialField.ID.Floor }:
@@ -179,7 +186,7 @@ public sealed partial class ExpressionEmitter {
 
   private DartExpr Discriminator(MemberSelectExpr select, bool negated) {
     var ctor = Datatypes.TestedBy(select);
-    switch (Datatypes.ShapeOf(ctor.EnclosingDatatype!)) {
+    switch (names.ShapeOf(ctor.EnclosingDatatype!)) {
       case DatatypeShape.Enum:
         return DartExpr.Binary(Value(select.Obj), negated ? "!=" : "==", DartExpr.Primary(EnumValue(ctor, select.Obj.Type)),
           Emit.Binding.Equality);

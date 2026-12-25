@@ -59,13 +59,10 @@ ValueSeq<Slug> names(Register register) => namesOf(register.paths);
 
 ValueSeq<Slug> namesOf(ValueSeq<Path> paths) {
   ValueSeq<Slug> acc = .empty();
-  while (true) {
-    if (paths.isEmpty) {
-      return acc;
-    }
-    acc += ValueSeq<String>([join(paths[0])]);
-    paths = paths.sublist(1);
+  for (final item in paths) {
+    acc += ValueSeq<String>([join(item)]);
   }
+  return acc;
 }
 
 bool hasRoot(Register register) => register.paths.any((path) => isRoot(path));

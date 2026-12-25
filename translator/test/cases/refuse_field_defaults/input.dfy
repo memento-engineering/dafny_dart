@@ -8,3 +8,10 @@ module Records {
 
   datatype Row = Row(name: string, cells: seq<string> := ["x"])
 }
+
+// The rules are the same for a datatype that is only provided.
+module Hidden {
+  export provides Sheet
+
+  datatype Sheet = Sheet(title: string, cells: seq<string> := ["x"])
+}

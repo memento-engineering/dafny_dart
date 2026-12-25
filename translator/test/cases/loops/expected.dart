@@ -74,15 +74,12 @@ final class const Some<T>(final T value) extends Option<T> {
 
 /// Whether [wanted] is one of [names]. Only [names] changes.
 bool has(ValueSeq<String> names, String wanted) {
-  while (true) {
-    if (names.isEmpty) {
-      return false;
-    }
-    if (names[0] == wanted) {
+  for (final item in names) {
+    if (item == wanted) {
       return true;
     }
-    names = names.sublist(1);
   }
+  return false;
 }
 
 /// The greatest common divisor. Each new value reads the other parameter.
@@ -124,38 +121,29 @@ Option<ValueMap<String, Small>> number(
   Small next,
   ValueMap<String, Small> numbers,
 ) {
-  while (true) {
-    if (names.isEmpty) {
-      return Some<ValueMap<String, Small>>(numbers);
-    }
-    final String name = names[0];
+  for (final item in names) {
+    final String name = item;
     if (numbers.containsKey(name) || next == 1_000_000) {
       return const None<ValueMap<String, Small>>();
     }
-    (names, next, numbers) = (
-      names.sublist(1),
-      Small._(next + 1),
-      numbers.withEntry(name, next),
-    );
+    (next, numbers) = (Small._(next + 1), numbers.withEntry(name, next));
   }
+  return Some<ValueMap<String, Small>>(numbers);
 }
 
 /// The first of [names] after the last "--", or [found].
 String afterDashes(ValueSeq<String> names, String found) {
-  while (true) {
-    if (names.isEmpty) {
-      return found;
-    }
-    if (names[0] == '--') {
-      (names, found) = (names.sublist(1), '');
+  for (final item in names) {
+    if (item == '--') {
+      found = '';
       continue;
     }
     if (found == '') {
-      (names, found) = (names.sublist(1), names[0]);
+      found = item;
       continue;
     }
-    names = names.sublist(1);
   }
+  return found;
 }
 
 /// Counts [left] down to zero. The ghost parameter is no part of the loop.

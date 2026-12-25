@@ -1,0 +1,7 @@
+# This case has a Dafny type named ValueString, which is ValueString_ in Dart with --code-points. The
+# lint reports a class name that ends in _, and generated code takes no ignore for it, so it is off here only.
+include: ../../analysis_options.yaml
+
+linter:
+  rules:
+    camel_case_types: false

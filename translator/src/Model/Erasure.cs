@@ -15,7 +15,7 @@ public sealed class Erasure {
 
   /// <summary>Reads the body of a function, and whether the function becomes a loop.</summary>
   public Erasure(Function function) : this(function.Body!) {
-    var calls = Calls(function.Body!, function).ToList();
+    var calls = Calls(function).ToList();
     Loop = Loop.Of(function, calls);
     IsRecursive = Loop == null && calls.Count > 0;
   }
@@ -74,13 +74,21 @@ public sealed class Erasure {
   private bool IsStep(Expression expr) => Loop != null && (Loop.IsCall(expr) || Loop.Split(expr) != null);
 
   // The calls of a function that are left in the Dart.
-  private IEnumerable<FunctionCallExpr> Calls(Expression expr, Function function) {
-    expr = Strip(expr);
-    var children = expr is LetExpr let
-      ? let.LHSs.Zip(let.RHSs).Where(pair => !IsDropped(pair.First)).Select(pair => pair.Second).Append(let.Body)
-      : CompiledChildren(expr);
-    var below = children.SelectMany(child => Calls(child, function));
-    return expr is FunctionCallExpr call && call.Function == function ? below.Prepend(call) : below;
+  private IEnumerable<FunctionCallExpr> Calls(Function function) =>
+    Compiled(function.Body!).OfType<FunctionCallExpr>().Where(call => call.Function == function);
+
+  /// <summary>
+  /// The compiled expressions directly below a stripped expression. Of a let these are the values of
+  /// the patterns that are not dropped, and the body. They are not stripped themselves.
+  /// </summary>
+  public IEnumerable<Expression> Children(Expression stripped) => stripped is LetExpr let
+    ? let.LHSs.Zip(let.RHSs).Where(pair => !IsDropped(pair.First)).Select(pair => pair.Second).Append(let.Body)
+    : CompiledChildren(stripped);
+
+  /// <summary>The expression and every compiled expression below it, each one stripped, from the top down.</summary>
+  public IEnumerable<Expression> Compiled(Expression expr) {
+    var stripped = Strip(expr);
+    return Children(stripped).SelectMany(Compiled).Prepend(stripped);
   }
 
   /// <summary>Removes parentheses and the sugar that resolution replaced by another expression.</summary>
@@ -124,7 +132,7 @@ public sealed class Erasure {
     NestedMatchExpr e => [e.Source, .. e.Cases.Select(c => c.Body)],
     // The one constructor of a datatype needs no test, so nothing is left of the operand.
     MemberSelectExpr { Member: DatatypeDiscriminator } e
-      when Datatypes.ShapeOf(Datatypes.TestedBy(e).EnclosingDatatype!) == DatatypeShape.Record => [],
+      when Datatypes.IsRecord(Datatypes.TestedBy(e).EnclosingDatatype!) => [],
     // The membership `x in c` that draws the variable is not a use of it.
     ComprehensionExpr e when CollectionRange.Of(e) is { } range => [range.Source, .. range.Conditions, e.Term],
     ComprehensionExpr e => e.Range == null ? [e.Term] : [e.Range, e.Term],

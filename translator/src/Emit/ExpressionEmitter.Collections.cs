@@ -2,11 +2,23 @@ using DafnyDart.Model;
 
 namespace DafnyDart.Emit;
 
-// Sequences, sets and maps, and the comprehensions over them.
+// Strings, sequences, sets and maps, and the comprehensions over them.
 public sealed partial class ExpressionEmitter {
+  private DartExpr String(StringLiteralExpr literal, Type? place) {
+    var text = StringLiteral.Of(literal);
+    return text == "''" ? EmptyString(place)
+      : DartExpr.Primary(types.CodePoints ? $"{types.Runtime("ValueString")}({text})" : text);
+  }
+
+  /// <summary>The empty string, which the Dafny writes as a literal or as an empty sequence display.</summary>
+  private DartExpr EmptyString(Type? place) =>
+    DartExpr.Primary(!types.CodePoints ? "''"
+      : place != null && TypeFacts.IsString(place) && !inFull ? ".empty()"
+      : $"{types.Runtime("ValueString")}.empty()");
+
   private DartExpr Display(Expression expr, Type? place) {
     if (expr is SeqDisplayExpr { Elements.Count: 0 } && TypeFacts.IsString(expr.Type)) {
-      return DartExpr.Primary("''");
+      return EmptyString(place);
     }
 
     var isShort = (expr, place?.NormalizeExpand()) is
@@ -29,6 +41,10 @@ public sealed partial class ExpressionEmitter {
   }
 
   private DartExpr Select(SeqSelectExpr select) {
+    if (walk?.IsElement(select) == true) {
+      return DartExpr.Primary(Walk.Element);
+    }
+
     var collection = Value(select.Seq);
     if (select.Seq.Type.AsMapType != null) {
       return DartExpr.Primary($"{collection.Tight}[{Value(select.E0!).Text}]");

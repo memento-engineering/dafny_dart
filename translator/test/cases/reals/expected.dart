@@ -97,13 +97,10 @@ Sample raised(Sample sample, Rational step) =>
 /// The level of each of [samples].
 ValueSeq<Rational> levels(ValueSeq<Sample> samples) {
   ValueSeq<Rational> acc = .empty();
-  while (true) {
-    if (samples.isEmpty) {
-      return acc;
-    }
-    acc += ValueSeq<Rational>([samples[0].level]);
-    samples = samples.sublist(1);
+  for (final item in samples) {
+    acc += ValueSeq<Rational>([item.level]);
   }
+  return acc;
 }
 
 /// [x] halved [steps] times. A tail call with a real is a loop.

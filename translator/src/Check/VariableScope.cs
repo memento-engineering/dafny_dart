@@ -21,7 +21,7 @@ public sealed class VariableScope {
   public VariableScope(Function function, NameTable names, Refusals refusals, bool hasAccumulator) {
     this.names = names;
     this.refusals = refusals;
-    typeParameters = function.TypeArgs.Select(NameTable.Of).ToHashSet();
+    typeParameters = function.TypeArgs.Select(names.Of).ToHashSet();
     if (hasAccumulator) {
       accumulator = names.Accumulator;
       if (names.IsTopLevel(accumulator) || typeParameters.Contains(accumulator)) {

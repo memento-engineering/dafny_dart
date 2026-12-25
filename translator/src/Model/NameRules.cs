@@ -57,22 +57,26 @@ public static class NameRules {
     : name.Length > 0 && char.IsAsciiDigit(name[0]) ? "a Dart name cannot start with a digit"
     : null;
 
-  /// <summary>The name of a type, function, parameter or variable, moved off the names Dart needs.</summary>
-  public static string Plain(string name) {
+  /// <summary>
+  /// The name of a type, function, parameter or variable, moved off the names Dart needs. The
+  /// generated code uses <c>ValueString</c> only when <paramref name="codePoints"/> is true, so only
+  /// then is that one of them.
+  /// </summary>
+  public static string Plain(string name, bool codePoints) {
     var dart = name.Replace("'", "Prime");
-    return Avoided.Contains(dart) ? dart + "_" : dart;
+    return Avoided.Contains(dart) || (codePoints && dart == "ValueString") ? dart + "_" : dart;
   }
 
   /// <summary>
   /// The name of a closure's parameter. It has no type in front of it, so <c>(num) => ...</c> reads
   /// as a parameter of type <c>num</c>, and the analyzer reports it.
   /// </summary>
-  public static string ClosureParameter(string name) =>
-    Plain(name) is var dart && LowercaseTypes.Contains(dart) ? dart + "_" : dart;
+  public static string ClosureParameter(string name, bool codePoints) =>
+    Plain(name, codePoints) is var dart && LowercaseTypes.Contains(dart) ? dart + "_" : dart;
 
   /// <summary>The name of a datatype field.</summary>
-  public static string Field(string name) {
-    var dart = Plain(name);
+  public static string Field(string name, bool codePoints) {
+    var dart = Plain(name, codePoints);
     return ObjectMembers.Contains(dart) ? dart + "_" : dart;
   }
 
