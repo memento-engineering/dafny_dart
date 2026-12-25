@@ -245,6 +245,15 @@ void main() {
       }
     });
 
+    test('hashes do not all collide', () {
+      final hashes = {
+        for (var a = 0; a < 30; a++)
+          for (var b = 0; b < 30; b++)
+            ValueString.fromCodePoints([a, b]).hashCode,
+      };
+      expect(hashes.length, greaterThan(800));
+    });
+
     test('makes a string a set member and a map key', () {
       final set = ValueSet<ValueString>([
         ValueString('bc'),

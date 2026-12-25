@@ -777,6 +777,20 @@ void main() {
     expect(text[steps - 1], 0x78);
   });
 
+  test('a loop that takes a string apart does not copy each time', () {
+    const steps = 200000;
+    const allowed = Duration(seconds: 5);
+    var rest = ValueString('x' * steps + 'y');
+    final watch = Stopwatch()..start();
+    for (var i = 1; i <= steps; i++) {
+      rest = rest.sublist(1);
+      if (i % 100 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(rest, ValueString('y'));
+  });
+
   test(
     'a stack overflow while a collection grows does no harm',
     () {
