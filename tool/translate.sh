@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Verifies a Dafny file and emits Dart: tool/translate.sh <input.dfy> <output-stem> [dafny options]
-# Writes <output-stem>.dart, formatted. On any failure no such file remains, not even an older one.
+# Writes <output-stem>.dart, formatted. A run that fails after it sets its exit trap removes that file, even an older one.
+# A run that stops before that, for example on wrong arguments, leaves an older <output-stem>.dart as it was.
+# A run killed with SIGKILL does not run the exit trap, so an older <output-stem>.dart can remain after it.
 # A file that already holds the result is not written again, so a run that changes nothing leaves it untouched.
 # Pass --no-verify to skip the proof (tests of the translator only). The Dart then says so.
 set -euo pipefail
