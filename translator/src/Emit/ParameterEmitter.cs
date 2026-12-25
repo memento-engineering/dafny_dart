@@ -34,7 +34,7 @@ public sealed class ParameterEmitter {
     string Declare(Formal formal) {
       var (before, parameter) = declare(formal);
       return formal.DefaultValue is { } value
-        ? $"{before}{parameter} = {new ExpressionEmitter(names, types, new Erasure(value)).Default(value, formal.Type)}"
+        ? $"{before}{parameter} = {new ExpressionEmitter(names, types, new Erasure(value), new LocalScope()).Default(value, formal.Type)}"
         : $"{before}{(formal.IsNameOnly ? "required " : "")}{parameter}";
     }
   }

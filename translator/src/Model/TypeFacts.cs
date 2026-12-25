@@ -42,6 +42,9 @@ public static class TypeFacts {
   /// </summary>
   public static bool ContainsNat(Type type) => ContainsNat(type, []);
 
+  /// <summary>Whether a value of the datatype can hold a <c>nat</c> in a compiled field, at any depth.</summary>
+  public static bool ContainsNat(DatatypeDecl datatype) => ContainsNat(datatype, [datatype]);
+
   private static bool ContainsNat(Type type, HashSet<TopLevelDecl> visited) {
     type = type.Normalize();
     if (type.TypeArgs.Any(arg => ContainsNat(arg, visited))) {
@@ -59,9 +62,11 @@ public static class TypeFacts {
 
     return declaration switch {
       TypeSynonymDeclBase synonym => ContainsNat(synonym.Rhs, visited),
-      DatatypeDecl datatype => datatype.Ctors.SelectMany(Datatypes.CompiledFields)
-        .Any(field => ContainsNat(field.Type, visited)),
+      DatatypeDecl datatype => ContainsNat(datatype, visited),
       _ => false,
     };
   }
+
+  private static bool ContainsNat(DatatypeDecl datatype, HashSet<TopLevelDecl> visited) =>
+    datatype.Ctors.SelectMany(Datatypes.CompiledFields).Any(field => ContainsNat(field.Type, visited));
 }

@@ -11,18 +11,21 @@ public sealed partial class ExpressionEmitter {
   private readonly NameTable names;
   private readonly TypeEmitter types;
   private readonly Erasure erasure;
+  private readonly LocalScope scope;
   private readonly Walk? walk;
   private bool inFull;
   private bool inConstant;
 
   /// <summary>
-  /// Creates the emitter for the body that <paramref name="erasure"/> was made for. In a
+  /// Creates the emitter for the body that <paramref name="erasure"/> was made for. Whoever writes a
+  /// block around an expression adds the variables of that block to <paramref name="scope"/>. In a
   /// <paramref name="walk"/> the first element of the sequence is the loop variable.
   /// </summary>
-  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure, Walk? walk = null) {
+  public ExpressionEmitter(NameTable names, TypeEmitter types, Erasure erasure, LocalScope scope, Walk? walk = null) {
     this.names = names;
     this.types = types;
     this.erasure = erasure;
+    this.scope = scope;
     this.walk = walk;
   }
 
@@ -40,6 +43,7 @@ public sealed partial class ExpressionEmitter {
       StringLiteralExpr literal => String(literal, place),
       LiteralExpr { Value: bool value } => DartExpr.Primary(value ? "true" : "false"),
       IdentifierExpr id => DartExpr.Primary(names.Local(id.Var)),
+      ThisExpr => DartExpr.Primary("this"),
       UnaryOpExpr { ResolvedOp: UnaryOpExpr.ResolvedOpcode.BoolNot } not => Not(not.E),
       BinaryExpr binary => Binary(binary),
       ITEExpr conditional =>
@@ -134,9 +138,19 @@ public sealed partial class ExpressionEmitter {
     }
   }
 
-  private DartExpr Call(FunctionCallExpr call) =>
-    DartExpr.Primary($"{names.Of(call.Function)}{types.DerivedArguments(call.TypeApplication_JustFunction)}"
-      + $"({Arguments(call.Function.Ins, call.Args, names.Local)})");
+  // A static method is called on its class, which takes no type arguments there.
+  private DartExpr Call(FunctionCallExpr call) {
+    var arguments = $"{types.DerivedArguments(Members.TypeArguments(call))}({Arguments(call.Function.Ins, call.Args, names.Local)})";
+    return Members.Receiver(call) is { } receiver
+      ? MemberOf(receiver, names.Of(call.Function), arguments)
+      : DartExpr.Primary(names.Qualified(call.Function) + arguments);
+  }
+
+  // A member of `this` is written without it, unless a variable in scope has the name.
+  private DartExpr MemberOf(Expression receiver, string name, string arguments = "") =>
+    erasure.Strip(receiver) is ThisExpr && !scope.Contains(name)
+      ? DartExpr.Primary(name + arguments)
+      : Value(receiver).Dot(name + arguments);
 
   private string Arguments(IEnumerable<Expression> arguments) => DartExpr.List(arguments.Select(Value));
 
@@ -174,7 +188,7 @@ public sealed partial class ExpressionEmitter {
         return Value(select.Obj).Dot($"${int.Parse(component.Name) + 1}");
       case DatatypeDestructor { EnclosingClass: DatatypeDecl datatype } field
           when Datatypes.IsInEveryConstructor(datatype, field.Name):
-        return Value(select.Obj).Dot(names.Field(datatype, field.CorrespondingFormals[0]));
+        return MemberOf(select.Obj, names.Field(datatype, field.CorrespondingFormals[0]));
       case SpecialField { SpecialId: SpecialField.ID.Keys }:
         return Value(select.Obj).Dot("keys");
       case SpecialField { SpecialId: SpecialField.ID.Floor }:
@@ -199,7 +213,8 @@ public sealed partial class ExpressionEmitter {
   }
 
   private DartExpr Switch(NestedMatchExpr match, Type? place) {
-    var cases = match.Cases.Select(c => $"{Pattern(c.Pat, match.Source.Type)} => {Value(c.Body, place).Text}, ");
+    var cases = match.Cases.Select(c => $"{Pattern(c.Pat, match.Source.Type)} => "
+      + $"{scope.With(Bound(c.Pat), () => Value(c.Body, place)).Text}, ");
     return DartExpr.Primary($"switch ({Value(match.Source).Text}) {{ {string.Concat(cases)}}}");
   }
 }

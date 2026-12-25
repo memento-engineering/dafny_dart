@@ -16,7 +16,7 @@ public sealed class Erasure {
   /// <summary>Reads the body of a function, and whether the function becomes a loop.</summary>
   public Erasure(Function function) : this(function.Body!) {
     var calls = Calls(function).ToList();
-    Loop = Loop.Of(function, calls);
+    Loop = Loop.Of(function, calls, Strip);
     IsRecursive = Loop == null && calls.Count > 0;
   }
 
@@ -126,6 +126,7 @@ public sealed class Erasure {
   /// </summary>
   private static IEnumerable<Expression> CompiledChildren(Expression expr) => expr switch {
     NegationExpression e => [e.E],
+    FunctionCallExpr e when Members.Receiver(e) is { } receiver => [receiver, .. CompiledArguments(e.Function.Ins, e.Args)],
     FunctionCallExpr e => CompiledArguments(e.Function.Ins, e.Args),
     DatatypeValue e => CompiledArguments(e.Ctor!.Formals, e.Arguments),
     ITEExpr e => [e.Test, e.Thn, e.Els],

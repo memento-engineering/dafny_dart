@@ -47,9 +47,10 @@ public sealed class ExpressionChecker {
   private void Visit(Expression expr, bool statement) {
     expr = erasure.Strip(expr);
 
-    // A use of a refused declaration is not refused again; only the arguments are news.
+    // A use of a refused declaration is not refused again; only the receiver and the arguments are news.
     switch (expr) {
-      case FunctionCallExpr call when refused.Contains(call.Function) || IsMemberOfType(call.Function):
+      case FunctionCallExpr call when IsRefused(call.Function):
+        VisitReceiver(call);
         VisitAll(Erasure.CompiledArguments(call.Function.Ins, call.Args).Where(a => a is not DefaultValueExpression));
         return;
       case DatatypeValue value when refused.Contains(value.Ctor!.EnclosingDatatype!):
@@ -67,6 +68,7 @@ public sealed class ExpressionChecker {
     switch (expr) {
       case LiteralExpr literal: VisitLiteral(literal); break;
       case IdentifierExpr id when !id.Var.IsGhost: break;
+      case ThisExpr: break;
       case NegationExpression negation: Visit(negation.E); break;
       case UnaryOpExpr unary: VisitUnary(unary); break;
       case BinaryExpr when statement && erasure.Loop?.Split(expr) is { } operands:
@@ -99,9 +101,15 @@ public sealed class ExpressionChecker {
     }
   }
 
-  // A function declared inside a type of the program is refused where it is declared.
-  private bool IsMemberOfType(Function function) =>
-    function.EnclosingClass is { } type and not DefaultClassDecl && program.Contains(type);
+  // The functions of a refused type are refused along with it.
+  private bool IsRefused(Function function) =>
+    refused.Contains(function) || function.EnclosingClass is { } type && refused.Contains(type);
+
+  private void VisitReceiver(FunctionCallExpr call) {
+    if (Members.Receiver(call) is { } receiver) {
+      Visit(receiver);
+    }
+  }
 
   private void VisitAll(IEnumerable<Expression> expressions) {
     foreach (var expr in expressions) {
@@ -273,10 +281,11 @@ public sealed class ExpressionChecker {
       return;
     }
 
-    foreach (var argument in call.TypeApplication_JustFunction) {
+    foreach (var argument in Members.TypeArguments(call)) {
       types.Check(argument, call.Origin);
     }
 
+    VisitReceiver(call);
     VisitAll(Erasure.CompiledArguments(call.Function.Ins, call.Args));
   }
 

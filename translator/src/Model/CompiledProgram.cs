@@ -25,10 +25,11 @@ public sealed class CompiledProgram {
       .Where(module => module.ShouldCompile(program.Compilation) || Attributes.Contains(module.Attributes, "compile"))
       .Select(module => new CompiledModule(module, CompiledDeclarations(module)))
       .ToList();
-    all = Modules.SelectMany(module => module.Declarations).ToHashSet();
+    all = Modules.SelectMany(module => module.Declarations.Concat(MembersOf(module))).ToHashSet();
     foreach (var module in Modules) {
       if (DefaultExports(module.Definition) is { } exported) {
-        isPrivate.UnionWith(module.Declarations.Where(d => !exported.ContainsKey(d)));
+        // The set names each function of a datatype by itself, whatever it says of the datatype.
+        isPrivate.UnionWith(module.Declarations.Concat(MembersOf(module)).Where(d => !exported.ContainsKey(d)));
         isProvidedOnly.UnionWith(module.Declarations.Where(d => exported.TryGetValue(d, out var isRevealed) && !isRevealed));
       }
     }
@@ -50,10 +51,16 @@ public sealed class CompiledProgram {
   /// <summary>The compiled modules, each after the modules it imports.</summary>
   public IReadOnlyList<CompiledModule> Modules { get; }
 
-  /// <summary>Every compiled declaration, in the order in which Dart gets it.</summary>
+  /// <summary>
+  /// Every compiled declaration, in the order in which Dart gets it. A function declared in a datatype
+  /// is a part of the datatype and not listed.
+  /// </summary>
   public IEnumerable<Declaration> Declarations => Modules.SelectMany(module => module.Declarations);
 
-  /// <summary>Whether the declaration is part of the translated program and not of a library.</summary>
+  /// <summary>
+  /// Whether the declaration, or the function declared in a datatype, is part of the translated program
+  /// and not of a library.
+  /// </summary>
   public bool Contains(Declaration declaration) => all.Contains(declaration);
 
   /// <summary>Whether hand-written Dart can reach the declaration.</summary>
@@ -67,6 +74,10 @@ public sealed class CompiledProgram {
 
   /// <summary>The Dart shape of a datatype, which depends on what hand-written Dart may see of it.</summary>
   public DatatypeShape ShapeOf(DatatypeDecl datatype) => Datatypes.ShapeOf(datatype, IsProvidedOnly(datatype));
+
+  // The functions declared in the datatypes of a module, which are no declarations of the library.
+  private static IEnumerable<Declaration> MembersOf(CompiledModule module) =>
+    module.Declarations.OfType<DatatypeDecl>().SelectMany(Datatypes.Functions);
 
   private static List<Declaration> CompiledDeclarations(ModuleDefinition module) {
     var declarations = new List<Declaration>();

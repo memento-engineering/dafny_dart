@@ -56,4 +56,7 @@ public static class Datatypes {
   /// <summary>The compiled members the author declared inside a type, without the ones Dafny adds.</summary>
   public static IEnumerable<MemberDecl> DeclaredMembers(TopLevelDeclWithMembers type) =>
     type.Members.Where(member => !member.IsGhost && member is not SpecialField);
+
+  /// <summary>The compiled functions declared in a datatype, in source order.</summary>
+  public static IEnumerable<Function> Functions(DatatypeDecl datatype) => DeclaredMembers(datatype).OfType<Function>();
 }

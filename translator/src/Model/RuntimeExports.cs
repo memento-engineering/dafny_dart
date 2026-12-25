@@ -4,13 +4,15 @@ namespace DafnyDart.Model;
 public static class RuntimeExports {
   /// <summary>
   /// The names among <c>Rational</c>, <c>ValueMap</c>, <c>ValueSeq</c>, <c>ValueSet</c> and
-  /// <c>ValueString</c> that a public signature uses, in this order: the types of public functions, of
-  /// the fields of public datatypes and of public synonyms, seen through type arguments, tuples and
-  /// synonyms. A string counts for <c>ValueString</c> only in a library whose strings are code points.
+  /// <c>ValueString</c> that a public signature uses, in this order: the types of public functions, those
+  /// declared in a datatype included, of the fields of public datatypes and of public synonyms, seen
+  /// through type arguments, tuples and synonyms. A string counts for <c>ValueString</c> only in a
+  /// library whose strings are code points.
   /// </summary>
   public static IReadOnlyList<string> Of(CompiledProgram program) {
     var used = new SortedSet<string>(System.StringComparer.Ordinal);
-    foreach (var type in program.Declarations.Where(program.IsPublic).SelectMany(Signature)) {
+    var members = program.Declarations.OfType<DatatypeDecl>().SelectMany(Datatypes.Functions);
+    foreach (var type in program.Declarations.Concat(members).Where(program.IsPublic).SelectMany(Signature)) {
       Collect(type, used, program.CodePoints);
     }
 

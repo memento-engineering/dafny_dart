@@ -4,16 +4,20 @@ using ResolvedOp = Microsoft.Dafny.BinaryExpr.ResolvedOpcode;
 namespace DafnyDart.Model;
 
 /// <summary>
-/// A variable, followed by zero or more reads of hidden fields. These are what Dart gives a narrower
-/// type after a test. It does so for a private final field and not for a public one, so a field of a
-/// datatype that Dart callers can look into is never part of a place, and neither is a tuple component.
+/// A variable or <c>this</c>, followed by zero or more reads of hidden fields. These are what Dart gives a
+/// narrower type after a test, except for <c>this</c> itself, which always keeps its type. It does so for
+/// a private final field and not for a public one, so a field of a datatype that Dart callers can look
+/// into is never part of a place, and neither is a tuple component.
 /// </summary>
-/// <param name="Variable">Where the place starts.</param>
-/// <param name="Owner">The place whose field this is, or null for the variable itself.</param>
-/// <param name="Field">The Dafny name of the field, or null for the variable itself.</param>
-public sealed record Place(IVariable Variable, Place? Owner = null, string? Field = null) {
+/// <param name="Variable">Where the place starts, or null when it starts at <c>this</c>.</param>
+/// <param name="Owner">The place whose field this is, or null for the start itself.</param>
+/// <param name="Field">The Dafny name of the field, or null for the start itself.</param>
+public sealed record Place(IVariable? Variable, Place? Owner = null, string? Field = null) {
   /// <summary>The place of a field of the value that is here.</summary>
   public Place Of(string field) => new(Variable, this, field);
+
+  /// <summary>Whether Dart can give the value here a narrower type.</summary>
+  public bool CanBeNarrowed => Variable != null || Owner != null;
 }
 
 /// <summary>A place that Dart knows to hold a value of one constructor.</summary>
@@ -28,7 +32,7 @@ public sealed record Learned(ImmutableHashSet<KnownConstructor>? WhenTrue, Immut
 /// <summary>
 /// Follows Dart's type promotion. After <c>option is Some&lt;T&gt;</c> Dart gives the variable the type
 /// <c>Some&lt;T&gt;</c>, and from there on a <c>None()</c> case is dead code and a switch statement over the
-/// variable no longer counts as exhaustive. The same holds for a hidden field of a variable, and for an
+/// variable no longer counts as exhaustive. The same holds for a hidden field of a variable or of <c>this</c>, and for an
 /// expression whose Dart type is the class of one constructor from the start, such as
 /// <c>Some&lt;T&gt;(x)</c>.
 /// </summary>
@@ -98,7 +102,7 @@ public sealed class KnownConstructors {
         var ctor = Datatypes.TestedBy(discriminator);
         return program.ShapeOf(ctor.EnclosingDatatype!) switch {
           DatatypeShape.Record => Constant(true),
-          DatatypeShape.Sealed when PlaceOf(discriminator.Obj) is { } place =>
+          DatatypeShape.Sealed when PlaceOf(discriminator.Obj) is { CanBeNarrowed: true } place =>
             new Learned([new KnownConstructor(place, ctor)], Nothing),
           _ => new Learned(Nothing, Nothing),
         };
@@ -116,7 +120,7 @@ public sealed class KnownConstructors {
       case DisjunctivePattern either:
         return either.Alternatives.Select(p => FromPattern(place, p)).Aggregate((a, b) => a.Intersect(b));
       case IdPattern { Ctor: { } ctor } constructor:
-        var learned = program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed
+        var learned = place.CanBeNarrowed && program.ShapeOf(ctor.EnclosingDatatype!) == DatatypeShape.Sealed
           ? Nothing.Add(new KnownConstructor(place, ctor))
           : Nothing;
         return ctor.Formals.Zip(constructor.Arguments ?? [])
@@ -132,6 +136,7 @@ public sealed class KnownConstructors {
   private Place? PlaceOf(Expression expr) => erasure.Strip(expr) switch {
     SeqSelectExpr first when walked != null && Walk.IsFirst(first, walked, erasure) => new Place(walked),
     IdentifierExpr id => new Place(id.Var),
+    ThisExpr => new Place(Variable: null),
     MemberSelectExpr { Member: DatatypeDestructor { EnclosingClass: DatatypeDecl datatype } field } select
       when IsPartOfPlaces(datatype, field.Name) => PlaceOf(select.Obj)?.Of(field.Name),
     _ => null,
