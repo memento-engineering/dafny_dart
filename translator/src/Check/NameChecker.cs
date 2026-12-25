@@ -7,7 +7,7 @@ public sealed class NameChecker {
   private readonly CompiledProgram program;
   private readonly Refusals refusals;
   private readonly NameTable names;
-  private readonly HashSet<Function> hiddenByMember = [];
+  private readonly HashSet<Declaration> hiddenByMember = [];
 
   /// <summary>Creates a checker that adds what it refuses to <paramref name="refusals"/>.</summary>
   public NameChecker(CompiledProgram program, Refusals refusals) {
@@ -163,6 +163,12 @@ public sealed class NameChecker {
       CheckHiddenFunctions(datatype);
     }
 
+    // With or without functions, so that adding one never makes an accepted name a refused one.
+    if (Datatypes.IsNullable(datatype)) {
+      CheckNullableMember(datatype, functions, Datatypes.FromNullable);
+      CheckNullableMember(datatype, functions, Datatypes.OrNull);
+    }
+
     foreach (var parameter in datatype.TypeArgs.Concat(functions.SelectMany(f => f.TypeArgs))) {
       if (byName.TryGetValue(names.Of(parameter), out var function)) {
         Refuse(parameter.NameNode.Origin, names.Of(parameter),
@@ -201,6 +207,34 @@ public sealed class NameChecker {
     if (names.TopLevel(name) is { } hidden) {
       Refuse(origin, name,
         $"the function '{function.Name}' of datatype '{datatype.Name}' would hide '{hidden.Name}', a declaration of the Dart library, inside its class; rename one");
+    }
+  }
+
+  // What a member that the attribute adds meets in the class and in the library around it. The names of
+  // these members are fixed, so the other declaration has to give way.
+  private void CheckNullableMember(DatatypeDecl datatype, List<Function> functions, string member) {
+    var added = $"the member '{member}' that {{:{Datatypes.NullableAttribute}}} gives datatype '{datatype.Name}'";
+    foreach (var ctor in datatype.Ctors) {
+      if (FieldNamed(ctor, member) is { } field) {
+        Refuse(field.Origin, member,
+          $"the field '{field.Name}' of constructor '{ctor.Name}' and {added} would both have this name in the Dart class; rename the field");
+      }
+    }
+
+    foreach (var function in functions.Where(f => names.Of(f) == member)) {
+      Refuse(function.NameNode.Origin, member,
+        $"the function '{function.Name}' and {added} would both have this name in the Dart class; rename the function");
+    }
+
+    foreach (var parameter in datatype.TypeArgs.Where(p => names.Of(p) == member)) {
+      Refuse(parameter.NameNode.Origin, member,
+        $"the type parameter '{parameter.Name}' and {added} would both have this name in the Dart class; rename the type parameter");
+    }
+
+    // One report for each declaration: renaming it settles the clash with every marked datatype.
+    if (names.TopLevel(member) is { } hidden && hiddenByMember.Add(hidden)) {
+      Refuse(hidden.NameNode.Origin, member,
+        $"{added} would hide '{hidden.Name}', a declaration of the Dart library, inside its class; rename '{hidden.Name}'");
     }
   }
 
