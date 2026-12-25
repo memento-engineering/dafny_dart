@@ -786,8 +786,8 @@ is `join(x)`.
 Cases: every case with `expected.dart`; `strings` has no module; `modules` has two; `imports`,
 `includes`, `arguments`, `named_parameters`, `default_parameters`, `refuse_default_order`,
 `refuse_default_mixed`, `refuse_default_constant`, `refuse_field_defaults`,
-`refuse_default_type_parameter`, `refuse_field_default_type_parameter`, `refuse_real_default`,
-`refuse_real_field_default`.
+`refuse_default_type_parameter`, `refuse_default_type_parameter_synonym`,
+`refuse_field_default_type_parameter`, `refuse_real_default`, `refuse_real_field_default`.
 
 ## if, let and the shape of a body
 
@@ -2177,8 +2177,9 @@ cannot be allowed, that a project file is no input, and that unverified Dart say
 | `refuse_default_order` | a parameter without a default value after one that has a default |
 | `refuse_default_mixed` | a positional default next to a `nameonly` parameter, on either side of it |
 | `refuse_default_constant` | default values that are not Dart constants, a collection with an element among them |
-| `refuse_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a parameter, at the top, below the top and inside a constructor call |
 | `refuse_field_defaults` | the same three on the fields of constructors |
+| `refuse_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a parameter, at the top, below the top and inside a constructor call |
+| `refuse_default_type_parameter_synonym` | the same with the type parameter behind a type synonym, which is refused as well |
 | `refuse_field_default_type_parameter` | an empty collection whose type contains a type parameter as the default value of a field |
 | `refuse_accumulator_name` | a parameter and a `let` variable named `acc` in functions that need an accumulator |
 | `refuse_match_statement_record` | a `switch` statement on a one-constructor datatype without a last case for the rest |

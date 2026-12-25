@@ -4,4 +4,6 @@ module Generic {
   datatype Shelf<T> = Shelf(name: string, items: seq<T> := [])
 
   datatype Index<T> = Index(name: string, nested: map<string, seq<T>> := map[])
+
+  datatype Labels<T> = Labels(name: string, tags: set<T> := {})
 }

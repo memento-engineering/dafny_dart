@@ -14,4 +14,8 @@ module Generic {
   function Boxed<T>(box: Box<T> := Box([])): Box<T> {
     box
   }
+
+  function Tags<T(==)>(tags: set<T> := {}): set<T> {
+    tags
+  }
 }

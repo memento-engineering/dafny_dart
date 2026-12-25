@@ -1,5 +1,6 @@
 // Default values that are not Dart constants: a BigInt, a collection with an element, another
-// parameter, a function call, and a constructor with a type parameter of the function.
+// parameter, a function call, and a constructor with a type parameter of the function. The
+// collection is a sequence, a set and a map.
 module Calls {
   datatype Option<T> = None | Some(value: T)
 
@@ -27,5 +28,13 @@ module Calls {
     match option
     case None => fallback
     case Some(value) => value
+  }
+
+  function Tags(first: string, rest: set<string> := {"x"}): set<string> {
+    {first} + rest
+  }
+
+  function Notes(first: string, rest: map<string, string> := map["x" := "y"]): map<string, string> {
+    rest[first := ""]
   }
 }
