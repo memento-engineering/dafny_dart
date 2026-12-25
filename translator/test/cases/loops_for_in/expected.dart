@@ -172,6 +172,33 @@ String textUnless(ValueSeq<Option<String>> options, bool skip) {
   return '';
 }
 
+/// How many of [names] are not empty. The test is a negation, so its first branch is the step.
+BigInt filled(ValueSeq<String> names) {
+  BigInt acc = BigInt.zero;
+  for (final item in names) {
+    acc += item == '' ? BigInt.zero : BigInt.one;
+  }
+  return acc;
+}
+
+/// How many [names] there are. Only ghost code reads the element or has the name item.
+BigInt tally(ValueSeq<String> names) {
+  BigInt acc = BigInt.zero;
+  for (final _ in names) {
+    acc += BigInt.one;
+  }
+  return acc;
+}
+
+/// The last of [names], or [last]. A variable that only the proof reads has the name item.
+String latest(ValueSeq<String> names, String last) {
+  for (final item in names) {
+    final String next = item;
+    last = next;
+  }
+  return last;
+}
+
 /// The test is not an emptiness test.
 BigInt pairings(ValueSeq<String> names) {
   BigInt acc = BigInt.zero;
@@ -307,6 +334,49 @@ item lastOr<item>(ValueSeq<item> values, item last) {
   }
 }
 
+/// A variable inside a nested pattern has that name.
+String inner(ValueSeq<Option<Option<String>>> options) {
+  String acc = '';
+  while (true) {
+    if (options.isEmpty) {
+      return acc;
+    }
+    switch (options[0]) {
+      case Some(value: Some(value: final item)):
+        acc += item;
+        options = options.sublist(1);
+        continue;
+      case _:
+        options = options.sublist(1);
+        continue;
+    }
+  }
+}
+
+/// The empty branch goes on with another sequence, once if [again].
+String restarted(ValueSeq<String> names, bool again, String found) {
+  while (true) {
+    if (names.isEmpty) {
+      if (again) {
+        (names, again) = (ValueSeq<String>(['x', 'y']), false);
+        continue;
+      }
+      return found;
+    }
+    (names, found) = (names.sublist(1), found + names[0]);
+  }
+}
+
+/// What is left of [names] is the new value of a second parameter too.
+ValueSeq<String> lastRest(ValueSeq<String> names, ValueSeq<String> rest) {
+  while (true) {
+    if (names.isEmpty) {
+      return rest;
+    }
+    (names, rest) = (names.sublist(1), names.sublist(1));
+  }
+}
+
 /// After the test Dart would know the constructor of a variable, and not that of an element.
 String headText(ValueSeq<Option<String>> options) {
   while (true) {
@@ -353,6 +423,296 @@ String textWhen(ValueSeq<Option<String>> options) {
       };
     }
     options = options.sublist(1);
+  }
+}
+
+/// On the right of && Dart would know what the left side found.
+bool hasText(ValueSeq<Option<String>> options, String wanted) {
+  while (true) {
+    if (options.isEmpty) {
+      return false;
+    }
+    if (options[0] is Some<String> &&
+        switch (options[0]) {
+          None() => false,
+          Some(value: final text) => text == wanted,
+        }) {
+      return true;
+    }
+    options = options.sublist(1);
+  }
+}
+
+/// On the right of || it would know that the left side does not hold.
+bool allBlank(ValueSeq<Option<String>> options) {
+  while (true) {
+    if (options.isEmpty) {
+      return true;
+    }
+    if (options[0] is! Some<String> ||
+        switch (options[0]) {
+          None() => false,
+          Some(value: final text) => text == '',
+        }) {
+      options = options.sublist(1);
+      continue;
+    }
+    return false;
+  }
+}
+
+/// On the right of ==> it would know that the two sides of the equality have different constructors.
+bool allMissing(ValueSeq<Option<String>> options) {
+  while (true) {
+    if (options.isEmpty) {
+      return true;
+    }
+    if (options[0] is! Some<String> || options[0] == const None<String>()) {
+      options = options.sublist(1);
+      continue;
+    }
+    return false;
+  }
+}
+
+/// It would know that a second test for the same constructor always holds.
+bool hasSome(ValueSeq<Option<String>> options, bool flag) {
+  while (true) {
+    if (options.isEmpty) {
+      return false;
+    }
+    if (options[0] is Some<String> && (flag || options[0] is Some<String>)) {
+      return true;
+    }
+    options = options.sublist(1);
+  }
+}
+
+/// In a comprehension it would know a condition in the ones after it.
+ValueSet<String> filtered(
+  ValueSeq<Option<String>> options,
+  ValueSet<String> names,
+  bool flag,
+) {
+  while (true) {
+    if (options.isEmpty) {
+      return names;
+    }
+    (options, names) = (
+      options.sublist(1),
+      ValueSet<String>([
+        for (final name in names)
+          if (options[0] is Some<String> &&
+              (flag || options[0] is Some<String>))
+            name,
+      ]),
+    );
+  }
+}
+
+/// It would know it in the term as well.
+ValueSet<String> swapped(
+  ValueSeq<Option<String>> options,
+  ValueSet<String> names,
+) {
+  while (true) {
+    if (options.isEmpty) {
+      return names;
+    }
+    (options, names) = (
+      options.sublist(1),
+      ValueSet<String>([
+        for (final name in names)
+          if (options[0] is Some<String>)
+            switch (options[0]) {
+              None() => name,
+              Some(value: final text) => text,
+            },
+      ]),
+    );
+  }
+}
+
+/// Inside a case of a match on the element it would know the constructor.
+String secondLook(ValueSeq<Option<String>> options) {
+  while (true) {
+    if (options.isEmpty) {
+      return '';
+    }
+    switch (options[0]) {
+      case None():
+        options = options.sublist(1);
+        continue;
+      case Some():
+        return switch (options[0]) {
+          None() => '',
+          Some(value: final text) => text,
+        };
+    }
+  }
+}
+
+sealed class const Lamp();
+
+final class const Off() extends Lamp {
+  @override
+  bool operator ==(Object other) => other is Off;
+
+  @override
+  int get hashCode => (Off).hashCode;
+
+  @override
+  String toString() => 'Off()';
+}
+
+final class const On(final String level) extends Lamp {
+  @override
+  bool operator ==(Object other) => other is On && other.level == level;
+
+  @override
+  int get hashCode => Object.hash(On, level);
+
+  @override
+  String toString() => 'On($level)';
+}
+
+/// Dart callers can look into a desk.
+final class const Desk(final Lamp lamp) {
+  @override
+  bool operator ==(Object other) => other is Desk && other.lamp == lamp;
+
+  @override
+  int get hashCode => Object.hash(Desk, lamp);
+
+  @override
+  String toString() => 'Desk($lamp)';
+}
+
+/// Dart callers cannot look into a panel.
+final class const Panel._(final Lamp _lamp) {
+  @override
+  bool operator ==(Object other) => other is Panel && other._lamp == _lamp;
+
+  @override
+  int get hashCode => Object.hash(Panel, _lamp);
+
+  @override
+  String toString() => 'Panel($_lamp)';
+}
+
+Panel build(Lamp lamp) => Panel._(lamp);
+
+/// A test on a public field teaches Dart nothing, so this is a for-in loop.
+String levelOnDesks(ValueSeq<Desk> desks) {
+  for (final item in desks) {
+    if (item.lamp is On) {
+      return switch (item.lamp) {
+        Off() => '',
+        On(:final level) => level,
+      };
+    }
+  }
+  return '';
+}
+
+/// One match on the hidden field, so this is a for-in loop too.
+ValueSeq<String> levelsOf(ValueSeq<Panel> panels) {
+  ValueSeq<String> acc = .empty();
+  for (final item in panels) {
+    switch (item._lamp) {
+      case Off():
+        continue;
+      case On(:final level):
+        acc += ValueSeq<String>([level]);
+        continue;
+    }
+  }
+  return acc;
+}
+
+/// After the test Dart would know the constructor of the hidden field. The while form stays.
+String levelAfterTest(ValueSeq<Panel> panels) {
+  while (true) {
+    if (panels.isEmpty) {
+      return '';
+    }
+    if (panels[0]._lamp is On) {
+      return switch (panels[0]._lamp) {
+        Off() => '',
+        On(:final level) => level,
+      };
+    }
+    panels = panels.sublist(1);
+  }
+}
+
+/// It would know it in a match on the element as well.
+String levelInside(ValueSeq<Panel> panels) {
+  while (true) {
+    if (panels.isEmpty) {
+      return '';
+    }
+    if (panels[0]._lamp is On) {
+      return switch (panels[0]) {
+        Panel(_lamp: Off()) => '',
+        Panel(_lamp: On(:final level)) => level,
+      };
+    }
+    panels = panels.sublist(1);
+  }
+}
+
+/// And after a pattern that looks into the element.
+String levelInCase(ValueSeq<Panel> panels) {
+  while (true) {
+    if (panels.isEmpty) {
+      return '';
+    }
+    switch (panels[0]) {
+      case Panel(_lamp: On()):
+        return switch (panels[0]._lamp) {
+          Off() => '',
+          On(:final level) => level,
+        };
+      case Panel():
+        panels = panels.sublist(1);
+        continue;
+    }
+  }
+}
+
+/// Whether two neighbours in [names] are the same.
+bool hasDouble(ValueSeq<String> names) =>
+    _doubleIn(names, BigInt.from(names.length));
+
+/// A step reads the second element.
+bool _doubleIn(ValueSeq<String> names, BigInt count) {
+  while (true) {
+    if (names.isEmpty) {
+      return false;
+    }
+    if (count > BigInt.one && names[0] == names[1]) {
+      return true;
+    }
+    (names, count) = (names.sublist(1), count - BigInt.one);
+  }
+}
+
+/// The first [count] of [names] in one string, or nothing when there are not so many.
+String start(ValueSeq<String> names, BigInt count) =>
+    BigInt.zero < count && count <= BigInt.from(names.length)
+    ? _startOf(names, count)
+    : '';
+
+/// A call passes on only a part of what is left.
+String _startOf(ValueSeq<String> names, BigInt count) {
+  String acc = '';
+  while (true) {
+    if (names.isEmpty) {
+      return acc;
+    }
+    acc += names[0];
+    (names, count) = (names.sublist(1, count.toInt()), count - BigInt.one);
   }
 }
 

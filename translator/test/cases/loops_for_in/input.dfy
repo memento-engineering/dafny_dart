@@ -87,6 +87,25 @@ module Walks {
       case Some(text) => text
   }
 
+  /** How many of [names] are not empty. The test is a negation, so its first branch is the step. */
+  function Filled(names: seq<string>): nat {
+    if !(|names| == 0) then (if names[0] == "" then 0 else 1) + Filled(names[1..]) else 0
+  }
+
+  /** How many [names] there are. Only ghost code reads the element or has the name item. */
+  function Tally(names: seq<string>, ghost item: string): nat {
+    if |names| < 1 then 0 else 1 + Tally(names[1..], names[0])
+  }
+
+  /** The last of [names], or [last]. A variable that only the proof reads has the name item. */
+  function Latest(names: seq<string>, last: string): string {
+    if 0 < |names| then
+      var item, next := |names|, names[0];
+      assert item > 0;
+      Latest(names[1..], next)
+    else last
+  }
+
   // From here on every loop keeps the while form.
 
   /** The test is not an emptiness test. */
@@ -153,6 +172,28 @@ module Walks {
     if |values| == 0 then last else LastOr(values[1..], values[0])
   }
 
+  /** A variable inside a nested pattern has that name. */
+  function Inner(options: seq<Option<Option<string>>>): string {
+    if |options| == 0 then ""
+    else
+      match options[0]
+      case Some(Some(item)) => item + Inner(options[1..])
+      case _ => Inner(options[1..])
+  }
+
+  /** The empty branch goes on with another sequence, once if [again]. */
+  function Restarted(names: seq<string>, again: bool, found: string): string
+    decreases again, |names|
+  {
+    if |names| == 0 then (if again then Restarted(["x", "y"], false, found) else found)
+    else Restarted(names[1..], again, found + names[0])
+  }
+
+  /** What is left of [names] is the new value of a second parameter too. */
+  function LastRest(names: seq<string>, rest: seq<string>): seq<string> {
+    if |names| == 0 then rest else LastRest(names[1..], names[1..])
+  }
+
   /** After the test Dart would know the constructor of a variable, and not that of an element. */
   function HeadText(options: seq<Option<string>>): string {
     if |options| == 0 then ""
@@ -184,11 +225,144 @@ module Walks {
          case Some(text) => text)
       else TextWhen(options[1..])
   }
+
+  /** On the right of && Dart would know what the left side found. */
+  predicate HasText(options: seq<Option<string>>, wanted: string) {
+    if |options| == 0 then false
+    else if options[0].Some? && (match options[0] case None => false case Some(text) => text == wanted) then true
+    else HasText(options[1..], wanted)
+  }
+
+  /** On the right of || it would know that the left side does not hold. */
+  predicate AllBlank(options: seq<Option<string>>) {
+    if |options| == 0 then true
+    else if !options[0].Some? || (match options[0] case None => false case Some(text) => text == "") then
+      AllBlank(options[1..])
+    else false
+  }
+
+  /** On the right of ==> it would know that the two sides of the equality have different constructors. */
+  predicate AllMissing(options: seq<Option<string>>) {
+    if |options| == 0 then true
+    else if options[0].Some? ==> options[0] == None then AllMissing(options[1..])
+    else false
+  }
+
+  /** It would know that a second test for the same constructor always holds. */
+  predicate HasSome(options: seq<Option<string>>, flag: bool) {
+    if |options| == 0 then false
+    else if options[0].Some? && (flag || options[0].Some?) then true
+    else HasSome(options[1..], flag)
+  }
+
+  /** In a comprehension it would know a condition in the ones after it. */
+  function Filtered(options: seq<Option<string>>, names: set<string>, flag: bool): set<string> {
+    if |options| == 0 then names
+    else Filtered(options[1..], (set name <- names | options[0].Some? && (flag || options[0].Some?)), flag)
+  }
+
+  /** It would know it in the term as well. */
+  function Swapped(options: seq<Option<string>>, names: set<string>): set<string> {
+    if |options| == 0 then names
+    else
+      Swapped(options[1..], set name <- names | options[0].Some? ::
+        (match options[0] case None => name case Some(text) => text))
+  }
+
+  /** Inside a case of a match on the element it would know the constructor. */
+  function SecondLook(options: seq<Option<string>>): string {
+    if |options| == 0 then ""
+    else
+      match options[0]
+      case None => SecondLook(options[1..])
+      case Some(_) => (match options[0] case None => "" case Some(text) => text)
+  }
 }
 
-// A private function may have a precondition, which makes a step of two elements total.
+// Dart learns the constructor of a hidden field of a variable, and never that of a public field.
+module Hidden {
+  export
+    reveals Lamp, Desk
+    provides Panel, Build, LevelOnDesks, LevelsOf, LevelAfterTest, LevelInside, LevelInCase
+
+  datatype Lamp = Off | On(level: string)
+
+  /** Dart callers can look into a desk. */
+  datatype Desk = Desk(lamp: Lamp)
+
+  /** Dart callers cannot look into a panel. */
+  datatype Panel = Panel(lamp: Lamp)
+
+  function Build(lamp: Lamp): Panel { Panel(lamp) }
+
+  /** A test on a public field teaches Dart nothing, so this is a for-in loop. */
+  function LevelOnDesks(desks: seq<Desk>): string {
+    if |desks| == 0 then ""
+    else if desks[0].lamp.On? then (match desks[0].lamp case Off => "" case On(level) => level)
+    else LevelOnDesks(desks[1..])
+  }
+
+  /** One match on the hidden field, so this is a for-in loop too. */
+  function LevelsOf(panels: seq<Panel>): seq<string> {
+    if |panels| == 0 then []
+    else
+      match panels[0].lamp
+      case Off => LevelsOf(panels[1..])
+      case On(level) => [level] + LevelsOf(panels[1..])
+  }
+
+  /** After the test Dart would know the constructor of the hidden field. The while form stays. */
+  function LevelAfterTest(panels: seq<Panel>): string {
+    if |panels| == 0 then ""
+    else if panels[0].lamp.On? then (match panels[0].lamp case Off => "" case On(level) => level)
+    else LevelAfterTest(panels[1..])
+  }
+
+  /** It would know it in a match on the element as well. */
+  function LevelInside(panels: seq<Panel>): string {
+    if |panels| == 0 then ""
+    else if panels[0].lamp.On? then (match panels[0] case Panel(Off) => "" case Panel(On(level)) => level)
+    else LevelInside(panels[1..])
+  }
+
+  /** And after a pattern that looks into the element. */
+  function LevelInCase(panels: seq<Panel>): string {
+    if |panels| == 0 then ""
+    else
+      match panels[0]
+      case Panel(On(_)) => (match panels[0].lamp case Off => "" case On(level) => level)
+      case Panel(_) => LevelInCase(panels[1..])
+  }
+}
+
+// A private function may have a precondition, which makes these steps total. They keep the while form.
 module Pairs {
-  export provides EveryOther
+  export provides EveryOther, HasDouble, Start
+
+  /** Whether two neighbours in [names] are the same. */
+  predicate HasDouble(names: seq<string>) { DoubleIn(names, |names|) }
+
+  /** A step reads the second element. */
+  predicate DoubleIn(names: seq<string>, count: nat)
+    requires count == |names|
+  {
+    if |names| == 0 then false
+    else if count > 1 && names[0] == names[1] then true
+    else DoubleIn(names[1..], count - 1)
+  }
+
+  /** The first [count] of [names] in one string, or nothing when there are not so many. */
+  function Start(names: seq<string>, count: int): string {
+    if 0 < count <= |names| then StartOf(names, count) else ""
+  }
+
+  /** A call passes on only a part of what is left. */
+  function StartOf(names: seq<string>, count: int): string
+    requires |names| == 0 || 0 < count <= |names|
+    decreases |names|
+  {
+    if |names| == 0 then "" else names[0] + StartOf(names[1..count], count - 1)
+  }
 
   function EveryOther(names: seq<string>): seq<string> {
     if |names| % 2 == 0 then Firsts(names) else []

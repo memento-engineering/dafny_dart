@@ -1289,7 +1289,7 @@ A loop is a walk over the parameter `s` when all of these hold:
 - No type parameter of the function and no top-level declaration has the Dart name `item`.
 - The analyzer has nothing to report once the first element is the variable `item`.
   The rules of [What Dart knows already](#what-dart-knows-already) decide this, read as if `s[0]`
-  were a variable.
+  were a variable. A hidden field of `s[0]` counts then too, and a public one does not.
 
 Only compiled code counts.
 A ghost variable, a `var` that is dropped because only the proof uses it, an erased proof step and
@@ -2432,7 +2432,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `loops_nested` | loops around every nesting of `let`, `if` and `match`; tail calls that leave arguments to their defaults |
 | `defaults_code_points` | with `--code-points`: the kinds of constant that stay default values, empty collections of strings among them |
 | `loops_accumulator_name` | an accumulator in a library that has a function `acc` |
-| `loops_for_in` | walks over a sequence as for-in loops: a tail call, accumulators, a branch that returns from inside, a second parameter that changes, elements that nothing reads, the sequence in ghost code, a `match` on the element; and one function for each condition that keeps the while form |
+| `loops_for_in` | walks over a sequence as for-in loops: a tail call, accumulators, a branch that returns from inside, a second parameter that changes, elements that nothing reads, the sequence in ghost code, a `match` on the element, the test in several spellings, the name `item` in ghost code, public and hidden fields of the element; and one function for each condition that keeps the while form |
 | `loops_for_in_name` | a walk that keeps the while form in a library that has a function `item` |
 | `recursion_kept` | every kind of recursion that stays, a call in a dropped `var` among them, and the note in its doc comment; two functions that call each other, without the note |
 | `named_parameters` | `nameonly` on functions, on a one-constructor datatype and on a sealed subclass; named arguments in parameter order; a doc comment on a named field; a named parameter of a loop |

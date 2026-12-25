@@ -86,6 +86,29 @@ void main() {
       expect(named(strings(['a', '', 'b', ''])), BigInt.two);
     });
 
+    test('reads the test in any spelling', () {
+      expect(walks.filled(noNames), zero);
+      expect(walks.filled(strings(['a', '', 'b'])), BigInt.two);
+      expect(walks.latest(noNames, 'z'), 'z');
+      expect(walks.latest(strings(['a', 'b']), 'z'), 'b');
+    });
+
+    test('counts elements that only ghost code reads', () {
+      final BigInt Function(ValueSeq<String>) tally = walks.tally;
+      expect(tally(noNames), zero);
+      expect(tally(strings(['a', '', 'b'])), BigInt.from(3));
+    });
+
+    test('reads the fields of the element', () {
+      const lamps = [walks.Off(), walks.On('a'), walks.On('b')];
+      final desks = ValueSeq<walks.Desk>(lamps.map(walks.Desk.new));
+      expect(walks.levelOnDesks(ValueSeq<walks.Desk>([])), '');
+      expect(walks.levelOnDesks(desks), 'a');
+      expect(walks.levelsOf(ValueSeq<walks.Panel>([])), noNames);
+      final panels = ValueSeq<walks.Panel>(lamps.map(walks.build));
+      expect(walks.levelsOf(panels), strings(['a', 'b']));
+    });
+
     test('matches on the element', () {
       expect(walks.texts(noOptions), noNames);
       expect(
@@ -147,6 +170,9 @@ void main() {
       expect(walks.has(empties, 'c'), isFalse);
       expect(walks.joined(empties), 'ab');
       expect(walks.named(empties), BigInt.two);
+      expect(walks.filled(empties), BigInt.two);
+      expect(walks.tally(empties), BigInt.from(many + 2));
+      expect(walks.latest(empties, 'z'), 'b');
     });
 
     test('over options', () {
@@ -175,6 +201,17 @@ void main() {
         walks.everyOther(strings(['a', 'b', 'c', 'd'])),
         strings(['a', 'c']),
       );
+      expect(walks.restarted(noNames, false, 'z'), 'z');
+      expect(walks.restarted(names, false, 'z'), 'zabc');
+      expect(walks.restarted(names, true, 'z'), 'zabcxy');
+      expect(walks.lastRest(noNames, names), names);
+      expect(walks.lastRest(names, names), noNames);
+      expect(walks.hasDouble(noNames), isFalse);
+      expect(walks.hasDouble(names), isFalse);
+      expect(walks.hasDouble(strings(['a', 'b', 'b'])), isTrue);
+      expect(walks.start(noNames, BigInt.one), '');
+      expect(walks.start(names, BigInt.two), 'ab');
+      expect(walks.start(names, BigInt.from(4)), '');
     });
 
     test('because of a variable or a type parameter named item', () {
@@ -202,6 +239,14 @@ void main() {
       expect(walks.held(options(['a', null, 'b'])), BigInt.two);
       expect(walks.lastOr<int>(ValueSeq<int>([]), 7), 7);
       expect(walks.lastOr<int>(ValueSeq<int>([1, 2]), 7), 2);
+      final nested = ValueSeq<walks.Option<walks.Option<String>>>([
+        const walks.Some<walks.Option<String>>(walks.Some<String>('a')),
+        const walks.None<walks.Option<String>>(),
+        const walks.Some<walks.Option<String>>(walks.None<String>()),
+        const walks.Some<walks.Option<String>>(walks.Some<String>('b')),
+      ]);
+      expect(walks.inner(nested.sublist(4)), '');
+      expect(walks.inner(nested), 'ab');
     });
 
     test('because Dart would know the constructor of a variable', () {
@@ -213,6 +258,47 @@ void main() {
       expect(walks.textIf(some, false), '');
       expect(walks.textWhen(noOptions), '');
       expect(walks.textWhen(some), 'a');
+    });
+
+    test('because Dart would know it inside a condition or a case', () {
+      final some = options([null, 'a', 'b']);
+      final missing = options([null, null]);
+      expect(walks.hasText(noOptions, 'a'), isFalse);
+      expect(walks.hasText(some, 'b'), isTrue);
+      expect(walks.hasText(some, 'c'), isFalse);
+      expect(walks.allBlank(noOptions), isTrue);
+      expect(walks.allBlank(options([null, ''])), isTrue);
+      expect(walks.allBlank(some), isFalse);
+      expect(walks.allMissing(noOptions), isTrue);
+      expect(walks.allMissing(missing), isTrue);
+      expect(walks.allMissing(some), isFalse);
+      expect(walks.hasSome(noOptions, true), isFalse);
+      expect(walks.hasSome(missing, true), isFalse);
+      expect(walks.hasSome(some, false), isTrue);
+      final kept = ValueSet<String>(['x', 'y']);
+      expect(walks.filtered(noOptions, kept, false), kept);
+      expect(walks.filtered(options(['a', 'b']), kept, false), kept);
+      expect(walks.filtered(some, kept, false), ValueSet<String>([]));
+      expect(walks.swapped(noOptions, kept), kept);
+      expect(walks.swapped(options(['a', 'b']), kept), ValueSet<String>(['b']));
+      expect(walks.swapped(some, kept), ValueSet<String>([]));
+      expect(walks.secondLook(noOptions), '');
+      expect(walks.secondLook(some), 'a');
+    });
+
+    test('because Dart would know the constructor of a hidden field', () {
+      final none = ValueSeq<walks.Panel>([]);
+      final panels = ValueSeq<walks.Panel>([
+        walks.build(const walks.Off()),
+        walks.build(const walks.On('a')),
+        walks.build(const walks.On('b')),
+      ]);
+      expect(walks.levelAfterTest(none), '');
+      expect(walks.levelAfterTest(panels), 'a');
+      expect(walks.levelInside(none), '');
+      expect(walks.levelInside(panels), 'a');
+      expect(walks.levelInCase(none), '');
+      expect(walks.levelInCase(panels), 'a');
     });
 
     test('because the library has a function item', () {
