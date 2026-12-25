@@ -469,6 +469,9 @@ public sealed class ExpressionChecker {
         refusals.Add(literal.Origin, "literal pattern",
           "Dart has no constant BigInt; compare with if or match on a bounded newtype");
         break;
+      case LitPattern literal when TypeFacts.IsReal(type):
+        refusals.Add(literal.Origin, "literal pattern", "a Rational is no Dart constant; compare with if");
+        break;
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr or { Value: bool or BigInteger } }:
         break;
       case IdPattern { ResolvedLit: not null } constant:
