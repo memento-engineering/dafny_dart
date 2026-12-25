@@ -150,7 +150,7 @@ public sealed partial class ExpressionEmitter {
       return test.Collection.Dot(test.IsEmpty ? "isEmpty" : "isNotEmpty");
     }
 
-    var native = TypeFacts.Newtype(e.E0.Type) != null || (IsSmall(e.E0) && IsSmall(e.E1));
+    var native = TypeFacts.Newtype(e.E0.Type) != null || TypeFacts.IsChar(e.E0.Type) || (IsSmall(e.E0) && IsSmall(e.E1));
     if (!native) {
       return DartExpr.Binary(Value(e.E0), op, Compared(e.E1, e.E0.Type), binds);
     }

@@ -1,0 +1,28 @@
+// Generic code holds a seq<T> as a ValueSeq, and a string is a ValueString, so char is no type argument there.
+module Generic {
+  type Letter = char
+
+  datatype Box<T> = Box(items: seq<T>)
+
+  datatype Shelf<T> = Bare | Stacked(box: Box<T>, rest: Shelf<T>)
+
+  function Head<T>(items: seq<T>, fallback: T): T {
+    if |items| == 0 then fallback else items[0]
+  }
+
+  function First(text: string): char {
+    Head(text, ' ') // refused
+  }
+
+  function FirstLetter(text: string): Letter {
+    Head<Letter>(text, ' ') // refused
+  }
+
+  function Boxed(text: string): Box<char> { // refused
+    Box(text)
+  }
+
+  function Empty(): Shelf<char> { // refused
+    Bare
+  }
+}

@@ -36,8 +36,9 @@ public sealed class SubsetChecker {
 
     var accepted = program.Declarations.Where(d => !refused.Contains(d)).ToList();
     var names = new NameChecker(program, refusals).Check(accepted);
+    var elements = new ElementParameters(program);
     foreach (var declaration in accepted) {
-      var types = new TypeChecker(program, refusals);
+      var types = new TypeChecker(program, refusals, elements);
       switch (declaration) {
         case DatatypeDecl datatype:
           foreach (var ctor in datatype.Ctors) {
@@ -144,6 +145,12 @@ public sealed class SubsetChecker {
       refusals.Add(parameter.Origin, $"parameter '{parameter.Name}' of public function '{function.Name}'",
         "its type contains nat, and a Dart caller could pass a negative BigInt; "
         + "use int or a bounded newtype, or leave the function out of the module's default export set");
+    }
+
+    foreach (var parameter in function.Ins.Where(p => program.CodePoints && !p.IsGhost && TypeFacts.ContainsChar(p.Type))) {
+      refusals.Add(parameter.Origin, $"parameter '{parameter.Name}' of public function '{function.Name}'",
+        "its type contains char, and a Dart caller could pass an int that is no Unicode scalar value; take a string, "
+        + "or make the function private by leaving it out of the module's default export set");
     }
   }
 }

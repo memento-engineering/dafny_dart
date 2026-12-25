@@ -17,9 +17,26 @@ public static class TypeFacts {
   /// </summary>
   public static bool IsReal(Type type) => type.NormalizeExpand() is RealType;
 
-  /// <summary>Whether the type is <c>string</c>, that is <c>seq&lt;char&gt;</c>.</summary>
-  public static bool IsString(Type type) =>
-    type.NormalizeExpand() is SeqType seq && seq.Arg.NormalizeExpand() is CharType;
+  /// <summary>
+  /// Whether the type is <c>string</c>, that is <c>seq&lt;char&gt;</c>, also when another module only
+  /// provides the synonym of <c>char</c> in it.
+  /// </summary>
+  public static bool IsString(Type type) => Expand(type) is SeqType seq && IsChar(seq.Arg);
+
+  /// <summary>Whether the type is <c>char</c>, under any synonym.</summary>
+  public static bool IsChar(Type type) => Expand(type) is CharType;
+
+  /// <summary>
+  /// The type without the synonyms in front of it, those that <see cref="StandsFor"/> reads included.
+  /// </summary>
+  internal static Type Expand(Type type) {
+    type = type.NormalizeExpand();
+    while (type is UserDefinedType user && StandsFor(user) is { } meant) {
+      type = meant.NormalizeExpand();
+    }
+
+    return type;
+  }
 
   /// <summary>Whether the declaration is Dafny's built-in subset type <c>nat</c>.</summary>
   public static bool IsNat(TopLevelDecl? declaration) =>
@@ -40,27 +57,34 @@ public static class TypeFacts {
   /// Whether a value of the type can hold a <c>nat</c>, at any depth: in type arguments, tuple
   /// components, synonyms and the compiled fields of datatypes.
   /// </summary>
-  public static bool ContainsNat(Type type) => ContainsNat(type, []);
+  public static bool ContainsNat(Type type) =>
+    Contains(type, part => IsNat((part as UserDefinedType)?.ResolvedClass), []);
 
-  private static bool ContainsNat(Type type, HashSet<TopLevelDecl> visited) {
+  /// <summary>
+  /// Whether a value of the type can hold a <c>char</c>, at the same depths. A string does not count:
+  /// no string holds anything but characters, however Dart made it.
+  /// </summary>
+  public static bool ContainsChar(Type type) => Contains(type, part => part is CharType, []);
+
+  private static bool Contains(Type type, System.Func<Type, bool> isSought, HashSet<TopLevelDecl> visited) {
     type = type.Normalize();
-    if (type.TypeArgs.Any(arg => ContainsNat(arg, visited))) {
+    if (IsString(type)) {
+      return false;
+    }
+
+    if (isSought(type) || type.TypeArgs.Any(arg => Contains(arg, isSought, visited))) {
       return true;
     }
 
     var declaration = (type as UserDefinedType)?.ResolvedClass;
-    if (IsNat(declaration)) {
-      return true;
-    }
-
     if (declaration == null || !visited.Add(declaration)) {
       return false;
     }
 
     return declaration switch {
-      TypeSynonymDeclBase synonym => ContainsNat(synonym.Rhs, visited),
+      TypeSynonymDeclBase synonym => Contains(synonym.Rhs, isSought, visited),
       DatatypeDecl datatype => datatype.Ctors.SelectMany(Datatypes.CompiledFields)
-        .Any(field => ContainsNat(field.Type, visited)),
+        .Any(field => Contains(field.Type, isSought, visited)),
       _ => false,
     };
   }

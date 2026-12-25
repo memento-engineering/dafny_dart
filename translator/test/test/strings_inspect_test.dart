@@ -59,4 +59,86 @@ void main() {
       expect(inspect.startsLonger(text('${sibling}b'), text(emoji)), isFalse);
     });
   });
+
+  group('a character', () {
+    test('after an emoji is found by its index', () {
+      final around = text('a${emoji}b');
+      expect(inspect.at(around, BigInt.zero), 0x61);
+      expect(inspect.at(around, BigInt.one), 0x1F600);
+      expect(inspect.at(around, BigInt.two), 0x62);
+      expect(inspect.at(around, BigInt.from(3)), 0x3F);
+    });
+
+    test('is found in a string', () {
+      expect(inspect.hasSlash(text('$emoji/')), isTrue);
+      expect(inspect.hasSlash(text(emoji)), isFalse);
+      expect(inspect.lacksSlash(text('$emoji/')), isFalse);
+      expect(inspect.lacksSlash(text('')), isTrue);
+      expect(inspect.hasEmoji(text('a${emoji}b')), isTrue);
+      expect(inspect.hasEmoji(text(sibling)), isFalse);
+    });
+
+    test('compares by its scalar value', () {
+      expect(inspect.isDigit(text('0')), isTrue);
+      expect(inspect.isDigit(text('9')), isTrue);
+      expect(inspect.isDigit(text(':')), isFalse);
+      expect(inspect.isInside(text('b')), isTrue);
+      expect(inspect.isInside(text('a')), isFalse);
+      expect(inspect.isInside(text('z')), isFalse);
+      expect(inspect.isSpace(text(' ')), isTrue);
+      expect(inspect.notSpace(text(' ')), isFalse);
+      expect(inspect.notSpace(text(emoji)), isTrue);
+    });
+  });
+
+  group('a display of characters', () {
+    test('equals the literal of the same text', () {
+      expect(inspect.shown(), inspect.written());
+      expect(inspect.shown(), text(emoji));
+      expect(inspect.shown().length, 1);
+      expect(inspect.marks(), text(" \t\n'\\/*~\u{7F}\u{E9}$emoji"));
+    });
+
+    test('is joined to a string', () {
+      expect(inspect.bracketed(text(emoji)), text('[$emoji]'));
+    });
+
+    test('is a string for a synonym that is only provided', () {
+      final ValueString line = inspect.line(text('$emoji!'));
+      expect(line, text('$emoji$emoji'));
+      expect(inspect.line(text('')), text('--'));
+    });
+  });
+
+  group('a collection of characters', () {
+    test('is a set of ints, with a quantifier and a comprehension over it', () {
+      expect(
+        inspect.lettersOf(text('a${emoji}a')),
+        ValueSet<int>([0x61, 0x1F600]),
+      );
+      expect(inspect.onlyVowels(text('aeiou')), isTrue);
+      expect(inspect.onlyVowels(text('a$emoji')), isFalse);
+      expect(inspect.anyVowel(text('${emoji}u')), isTrue);
+      expect(inspect.anyVowel(text(emoji)), isFalse);
+      expect(
+        inspect.consonants(text('tree$emoji')),
+        ValueSet<int>([0x74, 0x72]),
+      );
+    });
+
+    test('is the keys of a map', () {
+      expect(inspect.nameOf(text('{')), text('open'));
+      expect(inspect.nameOf(text('}x')), text('close'));
+      expect(inspect.nameOf(text(emoji)), text(''));
+    });
+  });
+
+  test('generic code without a sequence takes a character', () {
+    expect(inspect.firstOf(text(emoji)), const inspect.Some<int>(0x1F600));
+    expect(inspect.firstOf(text('')), const inspect.None<int>());
+    expect(inspect.firstOrDash(text('$emoji!')), 0x1F600);
+    expect(inspect.firstOrDash(text('')), 0x2D);
+    expect(inspect.laterOf(text('a$emoji')), 0x1F600);
+    expect(inspect.laterOf(text('a')), 0x20);
+  });
 }

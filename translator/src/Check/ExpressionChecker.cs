@@ -127,10 +127,12 @@ public sealed class ExpressionChecker {
     }
   }
 
-  // The keys that are constants in the Dart as well. A number is not one there, and neither is a ValueString.
+  // The keys that are constants in the Dart as well. A character is one, however it is spelled. A number is
+  // not one there, and neither is a ValueString.
   private string? Constant(Expression expr) => erasure.Strip(expr) switch {
     StringLiteralExpr literal => program.CodePoints ? null : Emit.StringLiteral.Of(literal),
     LiteralExpr { Value: bool value } => value.ToString(),
+    var key when program.CodePoints && TypeFacts.IsChar(key.Type) => Literals.Character(key)?.ToString(),
     DatatypeValue { Ctor.EnclosingDatatype: TupleTypeDecl } tuple =>
       tuple.Arguments.Select(Constant).ToList() is var parts && !parts.Contains(null) ? $"({string.Join(", ", parts)})" : null,
     DatatypeValue { Ctor: { } ctor } when !Datatypes.CompiledFields(ctor).Any() => ctor.Name,
@@ -168,7 +170,7 @@ public sealed class ExpressionChecker {
   }
 
   private void VisitLiteral(LiteralExpr literal) {
-    var supported = literal is StringLiteralExpr
+    var supported = literal is StringLiteralExpr || (literal is CharLiteralExpr && program.CodePoints)
       || (literal.GetType() == typeof(LiteralExpr) && literal.Value is bool or BigInteger or BigDec);
     if (!supported) {
       RefuseKind(literal);
@@ -194,9 +196,8 @@ public sealed class ExpressionChecker {
     }
   }
 
-  private string StringReason => program.CodePoints
-    ? "with --code-points only literals, ==, != and + are compiled on a string, and taking one apart is deferred"
-    : "Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units";
+  // Without --code-points only: a ValueString counts as Dafny does.
+  private const string StringReason = "Dafny counts the Unicode scalar values of a string and Dart counts UTF-16 code units";
 
   private void VisitBinary(BinaryExpr binary) {
     switch (binary.ResolvedOp) {
@@ -219,6 +220,13 @@ public sealed class ExpressionChecker {
       case ResolvedOp.Union or ResolvedOp.Intersection or ResolvedOp.SetDifference or ResolvedOp.Subset:
         VisitAll([binary.E0, binary.E1]);
         break;
+      case ResolvedOp.LtChar or ResolvedOp.LeChar or ResolvedOp.GtChar or ResolvedOp.GeChar when program.CodePoints:
+        VisitAll([binary.E0, binary.E1]);
+        break;
+      case ResolvedOp.Add or ResolvedOp.Sub when program.CodePoints && TypeFacts.IsChar(binary.E0.Type):
+        Refuse(binary, "character arithmetic",
+          "+ and - on characters are deferred; convert to int and back, as in (c as int + 1) as char");
+        break;
       case ResolvedOp.Lt or ResolvedOp.Le or ResolvedOp.Gt or ResolvedOp.Ge:
       case ResolvedOp.Add or ResolvedOp.Sub or ResolvedOp.Mul or ResolvedOp.Div or ResolvedOp.Mod:
         // An operand of another numeric type is refused for its type.
@@ -230,7 +238,7 @@ public sealed class ExpressionChecker {
 
         break;
       case ResolvedOp.InSeq or ResolvedOp.NotInSeq:
-        if (TypeFacts.IsString(binary.E1.Type)) {
+        if (TypeFacts.IsString(binary.E1.Type) && !program.CodePoints) {
           Refuse(binary, "string membership", StringReason);
         } else {
           VisitAll([binary.E0, binary.E1]);
@@ -275,8 +283,8 @@ public sealed class ExpressionChecker {
       return;
     }
 
-    foreach (var argument in call.TypeApplication_JustFunction) {
-      types.Check(argument, call.Origin);
+    if (!types.CheckTypeArguments(call) && program.CodePoints) {
+      return;
     }
 
     VisitAll(Erasure.CompiledArguments(call.Function.Ins, call.Args));
@@ -320,7 +328,7 @@ public sealed class ExpressionChecker {
     var isMap = select.Seq.Type.AsMapType != null;
     if (!types.Check(select.Seq.Type, select.Seq.Origin)) {
       // the collection itself is refused
-    } else if (isString && (select.SelectOne || !program.CodePoints)) {
+    } else if (isString && !program.CodePoints) {
       Refuse(select, select.SelectOne ? "string index" : "string slice", StringReason);
     } else if (!isMap && select.Seq.Type.AsSeqType == null) {
       RefuseKind(select);
@@ -342,6 +350,12 @@ public sealed class ExpressionChecker {
   private void VisitComprehension(ComprehensionExpr comprehension) {
     var isSet = comprehension is SetComprehension;
     var range = CollectionRange.Of(comprehension);
+    if (program.CodePoints && range != null && TypeFacts.IsString(range.Source.Type)) {
+      Refuse(comprehension, isSet ? "set comprehension" : "quantifier",
+        "a string as the range is deferred; write a recursive function over the index");
+      return;
+    }
+
     if (range == null || range.IsNarrowed || (!isSet && range.Conditions.Count > 0)) {
       if (isSet) {
         Refuse(comprehension, "set comprehension",

@@ -21,6 +21,10 @@ public sealed partial class ExpressionEmitter {
       return EmptyString(place);
     }
 
+    if (expr is SeqDisplayExpr text && TypeFacts.IsString(expr.Type)) {
+      return DartExpr.Primary($"{types.Runtime("ValueString")}.fromCodePoints([{Arguments(text.Elements)}])");
+    }
+
     var isShort = (expr, place?.NormalizeExpand()) is
       (SeqDisplayExpr { Elements.Count: 0 }, SeqType)
       or (SetDisplayExpr { Elements.Count: 0 }, SetType)
