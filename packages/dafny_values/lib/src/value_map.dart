@@ -1,4 +1,5 @@
 import 'hash_trie.dart';
+import 'memo.dart';
 import 'value_seq.dart';
 import 'value_set.dart';
 
@@ -44,6 +45,12 @@ final class ValueMap<K, V> {
 
   /// Leads from the hash of a key to its position in [_keys].
   final HashTrie _index;
+
+  /// The hash, once it was asked for. No other value has this cell.
+  final Memo<int> _hash = Memo<int>();
+
+  /// The set of the keys, once it was asked for. No other value has this cell.
+  final Memo<ValueSet<K>> _keySet = Memo<ValueSet<K>>();
 
   /// The position of [key], or -1 when it has no value.
   int _find(Object? key) => _index.find(_keys, key, HashTrie.hashOf(key));
@@ -111,7 +118,7 @@ final class ValueMap<K, V> {
 
   /// The keys: Dafny's `m.Keys`. Computed once, in time linear in the length,
   /// and kept.
-  late final ValueSet<K> keys = ValueSet<K>(_keys);
+  ValueSet<K> get keys => _keySet.value ??= ValueSet<K>(_keys);
 
   /// The values, in the iteration order of their keys.
   Iterable<V> get values =>
@@ -141,7 +148,7 @@ final class ValueMap<K, V> {
   /// A hash of the entries that ignores their order. It is computed once and
   /// kept.
   @override
-  late final int hashCode = Object.hashAllUnordered(
+  int get hashCode => _hash.value ??= Object.hashAllUnordered(
     entries.map((entry) => Object.hash(entry.key, entry.value)),
   );
 

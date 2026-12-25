@@ -1,4 +1,5 @@
 import 'hash_trie.dart';
+import 'memo.dart';
 import 'value_seq.dart';
 
 /// An immutable finite set that compares by content: Dafny's `set<T>`.
@@ -44,6 +45,9 @@ final class ValueSet<T> extends Iterable<T> {
 
   /// Leads from the hash of an element to its position in [_items].
   final HashTrie _index;
+
+  /// The hash, once it was asked for. No other value has this cell.
+  final Memo<int> _hash = Memo<int>();
 
   /// The number of elements. Constant time.
   @override
@@ -134,7 +138,7 @@ final class ValueSet<T> extends Iterable<T> {
   /// A hash of the elements that ignores their order. It is computed once
   /// and kept.
   @override
-  late final int hashCode = Object.hashAllUnordered(_items);
+  int get hashCode => _hash.value ??= Object.hashAllUnordered(_items);
 
   /// The elements in iteration order, as `{a, b, c}`.
   @override

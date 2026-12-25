@@ -1,3 +1,4 @@
+import 'memo.dart';
 import 'stores.dart';
 
 /// An immutable sequence that compares by content: Dafny's `seq<T>`.
@@ -50,6 +51,9 @@ final class ValueSeq<T> extends Iterable<T> {
   /// The number of elements. Constant time.
   @override
   final int length;
+
+  /// The hash, once it was asked for. No other value has this cell.
+  final Memo<int> _hash = Memo<int>();
 
   @override
   bool get isEmpty => length == 0;
@@ -167,7 +171,7 @@ final class ValueSeq<T> extends Iterable<T> {
 
   /// A hash of the elements in order. It is computed once and kept.
   @override
-  late final int hashCode = Object.hashAll(this);
+  int get hashCode => _hash.value ??= Object.hashAll(this);
 
   /// The elements in order, as `[a, b, c]`.
   @override
