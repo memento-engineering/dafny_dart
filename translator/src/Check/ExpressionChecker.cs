@@ -268,12 +268,15 @@ public sealed class ExpressionChecker {
   }
 
   private void VisitConversion(ConversionExpr conversion) {
-    if (IsNumber(conversion.E.Type) && IsNumber(conversion.ToType)) {
+    if (IsConvertible(conversion.E.Type) && IsConvertible(conversion.ToType)) {
       Visit(conversion.E);
     } else {
-      Refuse(conversion, "conversion", "only conversions between int, real and bounded newtypes are compiled");
+      Refuse(conversion, "conversion",
+        $"only conversions between int, real{(program.CodePoints ? ", char" : "")} and bounded newtypes are compiled");
     }
   }
+
+  private bool IsConvertible(Type type) => IsNumber(type) || (program.CodePoints && TypeFacts.IsChar(type));
 
   private static bool IsNumber(Type type) => TypeFacts.IsInteger(type) || TypeFacts.IsReal(type);
 
@@ -493,6 +496,8 @@ public sealed class ExpressionChecker {
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr } literal when program.CodePoints:
         refusals.Add(literal.Origin, "literal pattern",
           "with --code-points a string is a ValueString, which is no Dart constant; compare with if");
+        break;
+      case LitPattern { OptimisticallyDesugaredLit: CharLiteralExpr } when program.CodePoints:
         break;
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr or { Value: bool or BigInteger } }:
         break;

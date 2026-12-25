@@ -141,4 +141,82 @@ void main() {
     expect(inspect.laterOf(text('a$emoji')), 0x1F600);
     expect(inspect.laterOf(text('a')), 0x20);
   });
+
+  group('a conversion of a character', () {
+    test('to and from int gives the scalar value', () {
+      expect(inspect.codeAt(text(emoji), BigInt.zero), BigInt.from(0x1F600));
+      expect(inspect.codeAt(text(emoji), BigInt.one), BigInt.from(-1));
+      expect(inspect.fromInt(BigInt.from(0xE9)), 0xE9);
+      expect(inspect.fromLength(text('$emoji$emoji')), 2);
+    });
+
+    test('to and from a bounded newtype keeps the number', () {
+      expect(inspect.isAscii(text('~')), isTrue);
+      expect(inspect.isAscii(text('\u{E9}')), isFalse);
+      expect(inspect.codeOf(text('A')).toInt(), 0x41);
+      expect(inspect.fromCode(inspect.codeOf(text('A'))), 0x41);
+      expect(inspect.startsWithCode(text('AB'), inspect.Code(0x41)), isTrue);
+      expect(inspect.startsWithCode(text('B'), inspect.Code(0x41)), isFalse);
+      expect(inspect.digitOf(text('7')).toInt(), 7);
+      expect(inspect.digitOf(text(emoji)).toInt(), 0);
+    });
+
+    test('to and from real is exact', () {
+      expect(inspect.asReal(text(emoji)), Rational.fromInt(0x1F600));
+      expect(inspect.fromReal(Rational.fromInt(0x41)), 0x41);
+      expect(inspect.fromReal(Rational(BigInt.from(131), BigInt.two)), 0x20);
+    });
+
+    // On the VM an int has no negative zero, so these say something on node only.
+    for (final (name, product)
+        in <(String, int Function(inspect.Step, inspect.Step))>[
+          ('to a character', inspect.multiplied),
+          ('through a character', inspect.throughChar),
+          ('through a character and int', inspect.throughCharAndInt),
+          ('through int', inspect.throughInt),
+        ]) {
+      test('$name makes no negative zero of a product', () {
+        for (final zero in [
+          product(inspect.Step(0), inspect.Step(-5)),
+          product(inspect.Step(-5), inspect.Step(0)),
+        ]) {
+          expect(zero, 0);
+          expect(zero.isNegative, isFalse);
+          expect(zero.toString(), '0');
+        }
+        expect(product(inspect.Step(-2), inspect.Step(-5)), 10);
+      });
+    }
+  });
+
+  group('the tokenizer', () {
+    test('splits a text at its characters', () {
+      expect(
+        inspect.tokenize(text('{ab, $emoji}\nZ!')),
+        ValueSeq<inspect.Token>([
+          const inspect.Open(),
+          inspect.Word(text('ab')),
+          const inspect.Comma(),
+          const inspect.Sign(0x1F600),
+          const inspect.Close(),
+          inspect.Word(text('Z')),
+          const inspect.Sign(0x21),
+        ]),
+      );
+      expect(inspect.tokenize(text(' \n')), ValueSeq<inspect.Token>.empty());
+    });
+
+    test('matches a character inside a constructor', () {
+      expect(inspect.isShout(text('hey!')), isTrue);
+      expect(inspect.isShout(text('hey$emoji')), isFalse);
+      expect(inspect.isShout(text('')), isFalse);
+    });
+
+    test('matches a character inside a tuple', () {
+      expect(inspect.unescaped(text(r'\n')), text('\n'));
+      expect(inspect.unescaped(text('\\$emoji')), text(emoji));
+      expect(inspect.unescaped(text('$emoji\\')), text(emoji));
+      expect(inspect.unescaped(text('n')), text('n'));
+    });
+  });
 }

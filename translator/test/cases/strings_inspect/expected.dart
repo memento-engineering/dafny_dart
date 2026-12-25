@@ -10,7 +10,7 @@
 import 'package:dafny_values/dafny_values.dart';
 
 export 'package:dafny_values/dafny_values.dart'
-    show ValueMap, ValueSet, ValueString;
+    show Rational, ValueMap, ValueSeq, ValueSet, ValueString;
 
 extension type const Count._(int _value) implements int {
   /// Creates a [Count] from an integer in its range.
@@ -184,4 +184,235 @@ Mark firstOr(ValueString text) => text.isEmpty ? 0x2D /* - */ : text[0];
 ValueString line(ValueString text) {
   final int mark = firstOr(text);
   return ValueString.fromCodePoints([mark, mark]);
+}
+
+extension type const Code._(int _value) implements int {
+  /// Creates a [Code] from an integer in its range.
+  ///
+  /// Throws a [RangeError] unless `0 <= value <= 127`.
+  factory(int value) {
+    if (value >= 0 && value <= 127) {
+      return Code._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 127, 'value');
+  }
+}
+
+extension type const Digit._(int _value) implements int {
+  /// Creates a [Digit] from an integer in its range.
+  ///
+  /// Throws a [RangeError] unless `0 <= value <= 9`.
+  factory(int value) {
+    if (value >= 0 && value <= 9) {
+      return Digit._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, 0, 9, 'value');
+  }
+}
+
+extension type const Step._(int _value) implements int {
+  /// Creates a [Step] from an integer in its range.
+  ///
+  /// Throws a [RangeError] unless `-10 <= value <= 10`.
+  factory(int value) {
+    if (value >= -10 && value <= 10) {
+      return Step._(value.withoutNegativeZero);
+    }
+    throw RangeError.range(value, -10, 10, 'value');
+  }
+}
+
+BigInt codeAt(ValueString text, BigInt index) =>
+    BigInt.zero <= index && index < BigInt.from(text.length)
+    ? BigInt.from(text[index.toInt()])
+    : BigInt.from(-1);
+
+bool isAscii(ValueString text) => text.length == 1 && text[0] < 128;
+
+Code codeOf(ValueString text) => isAscii(text) ? Code._(text[0]) : Code._(0);
+
+int fromCode(Code code) => code;
+
+int fromInt(BigInt n) =>
+    BigInt.zero <= n && n < BigInt.from(55_296) ? n.toInt() : 0x20;
+
+int fromLength(ValueString text) => text.length < 128 ? text.length : 0x20;
+
+int fromReal(Rational r) =>
+    r == Rational.fromBigInt(r.floor()) &&
+        (Rational(BigInt.zero, BigInt.one) <= r &&
+            r < Rational(BigInt.from(128), BigInt.one))
+    ? r.toBigInt().toInt()
+    : 0x20;
+
+Digit digitOf(ValueString text) =>
+    text.length == 1 && (0x30 /* 0 */ <= text[0] && text[0] <= 0x39 /* 9 */ )
+    ? Digit._((BigInt.from(text[0]) - BigInt.from(0x30 /* 0 */)).toInt())
+    : Digit._(0);
+
+Rational asReal(ValueString text) => text.isEmpty
+    ? Rational(BigInt.zero, BigInt.one)
+    : Rational.fromInt(text[0]);
+
+bool startsWithCode(ValueString text, Code code) =>
+    text.isNotEmpty && text[0] == code;
+
+int multiplied(Step a, Step b) =>
+    BigInt.zero <= BigInt.from(a) * BigInt.from(b) &&
+        BigInt.from(a) * BigInt.from(b) <= BigInt.from(10)
+    ? (a * b).withoutNegativeZero
+    : 0x20;
+
+Step throughChar(Step a, Step b) =>
+    BigInt.zero <= BigInt.from(a) * BigInt.from(b) &&
+        BigInt.from(a) * BigInt.from(b) <= BigInt.from(10)
+    ? Step._((a * b).withoutNegativeZero)
+    : Step._(0);
+
+Step throughCharAndInt(Step a, Step b) =>
+    BigInt.zero <= BigInt.from(a) * BigInt.from(b) &&
+        BigInt.from(a) * BigInt.from(b) <= BigInt.from(10)
+    ? Step._((a * b).withoutNegativeZero)
+    : Step._(0);
+
+Step throughInt(Step a, Step b) =>
+    BigInt.zero <= BigInt.from(a) * BigInt.from(b) &&
+        BigInt.from(a) * BigInt.from(b) <= BigInt.from(10)
+    ? Step._((a * b).withoutNegativeZero)
+    : Step._(0);
+
+sealed class const Token();
+
+final class const Open() extends Token {
+  @override
+  bool operator ==(Object other) => other is Open;
+
+  @override
+  int get hashCode => (Open).hashCode;
+
+  @override
+  String toString() => 'Open()';
+}
+
+final class const Close() extends Token {
+  @override
+  bool operator ==(Object other) => other is Close;
+
+  @override
+  int get hashCode => (Close).hashCode;
+
+  @override
+  String toString() => 'Close()';
+}
+
+final class const Comma() extends Token {
+  @override
+  bool operator ==(Object other) => other is Comma;
+
+  @override
+  int get hashCode => (Comma).hashCode;
+
+  @override
+  String toString() => 'Comma()';
+}
+
+final class const Word(final ValueString text) extends Token {
+  @override
+  bool operator ==(Object other) => other is Word && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(Word, text);
+
+  @override
+  String toString() => 'Word($text)';
+}
+
+final class const Sign(final int mark) extends Token {
+  @override
+  bool operator ==(Object other) => other is Sign && other.mark == mark;
+
+  @override
+  int get hashCode => Object.hash(Sign, mark);
+
+  @override
+  String toString() => 'Sign($mark)';
+}
+
+/// The tokens of [text], without the spaces and line feeds between them.
+ValueSeq<Token> tokenize(ValueString text) => _tokensFrom(text, BigInt.zero);
+
+ValueSeq<Token> _tokensFrom(ValueString text, BigInt at_) {
+  ValueSeq<Token> acc = .empty();
+  while (true) {
+    if (at_ == BigInt.from(text.length)) {
+      return acc;
+    }
+    switch (text[at_.toInt()]) {
+      case 0x7B /* { */ :
+        acc += ValueSeq<Token>([const Open()]);
+        at_ = at_ + BigInt.one;
+        continue;
+      case 0x7D /* } */ :
+        acc += ValueSeq<Token>([const Close()]);
+        at_ = at_ + BigInt.one;
+        continue;
+      case 0x2C /* , */ :
+        acc += ValueSeq<Token>([const Comma()]);
+        at_ = at_ + BigInt.one;
+        continue;
+      case 0x20 || 0xA:
+        at_ = at_ + BigInt.one;
+        continue;
+      case final c:
+        if (_isLetter(c)) {
+          final BigInt end = _wordEnd(text, at_ + BigInt.one);
+          acc += ValueSeq<Token>([
+            Word(text.sublist(at_.toInt(), end.toInt())),
+          ]);
+          at_ = end;
+          continue;
+        }
+        acc += ValueSeq<Token>([Sign(c)]);
+        at_ = at_ + BigInt.one;
+        continue;
+    }
+  }
+}
+
+bool _isLetter(int c) =>
+    0x61 /* a */ <= c && c <= 0x7A /* z */ ||
+    0x41 /* A */ <= c && c <= 0x5A /* Z */;
+
+BigInt _wordEnd(ValueString text, BigInt at_) {
+  while (true) {
+    if (at_ < BigInt.from(text.length) && _isLetter(text[at_.toInt()])) {
+      at_ = at_ + BigInt.one;
+      continue;
+    }
+    return at_;
+  }
+}
+
+/// Whether the last token is an exclamation mark.
+bool isShout(ValueString text) {
+  final ValueSeq<Token> tokens = tokenize(text);
+  if (tokens.isEmpty) {
+    return false;
+  }
+  return switch (tokens[tokens.length - 1]) {
+    Sign(mark: 0x21 /* ! */) => true,
+    _ => false,
+  };
+}
+
+/// What the first two characters stand for, where a backslash in front of an n is a line feed.
+ValueString unescaped(ValueString text) {
+  if (text.length < 2) {
+    return text;
+  }
+  return switch ((text[0], text[1])) {
+    (0x5C /* \ */, 0x6E /* n */) => ValueString('\n'),
+    (0x5C /* \ */, final c) => ValueString.fromCodePoints([c]),
+    (final c, _) => ValueString.fromCodePoints([c]),
+  };
 }

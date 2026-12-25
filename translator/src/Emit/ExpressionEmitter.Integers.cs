@@ -6,6 +6,7 @@ namespace DafnyDart.Emit;
 // Integers have two Dart forms. The value form has the Dart type of the Dafny type: a BigInt, or the
 // extension type of a bounded newtype. The native form is a plain Dart int. It exists for every
 // expression of a bounded newtype and for the small ones of type int; see "Integers" in docs/subset.md.
+// A character is a plain Dart int in both forms.
 public sealed partial class ExpressionEmitter {
   private static readonly BigInteger LargestSmallLiteral = int.MaxValue;
 
@@ -21,6 +22,10 @@ public sealed partial class ExpressionEmitter {
         _ when IsComputed(expr) => Wrap(newtype, expr),
         _ => null,
       };
+    }
+
+    if (TypeFacts.IsChar(expr.Type)) {
+      return expr is ConversionExpr ? Plain(expr) : null;
     }
 
     if (!TypeFacts.IsBigInt(expr.Type)) {
@@ -41,24 +46,26 @@ public sealed partial class ExpressionEmitter {
   private DartExpr BigSource(ConversionExpr conversion) =>
     TypeFacts.IsReal(conversion.E.Type) ? Value(conversion.E).Dot("toBigInt()") : Value(conversion.E);
 
-  private DartExpr Wrap(NewtypeDecl newtype, Expression expr) {
-    var native = Native(expr);
-    if (CanBeNegativeZero(expr)) {
-      native = native.Dot(types.Runtime("withoutNegativeZero"));
-    }
+  private DartExpr Wrap(NewtypeDecl newtype, Expression expr) =>
+    DartExpr.Primary($"{names.Of(newtype)}._({Plain(expr).Text})");
 
-    return DartExpr.Primary($"{names.Of(newtype)}._({native.Text})");
-  }
+  /// <summary>
+  /// The native form as a value, which is never a negative zero. Every value of a newtype and every
+  /// conversion to a character comes from here.
+  /// </summary>
+  private DartExpr Plain(Expression expr) =>
+    CanBeNegativeZero(expr) ? Native(expr).Dot(types.Runtime("withoutNegativeZero")) : Native(expr);
 
   /// <summary>
   /// Whether the native form can be JavaScript's negative zero. Dafny code cannot tell it from zero,
-  /// but it prints as -0.0 and sorts below zero, so no value of a newtype may be one. Only a product
-  /// makes one: a negation is written `0 - a`, and division, remainder and conversion give plain zero.
+  /// but it prints as -0.0 and sorts below zero, so no value of a newtype and no character may be one.
+  /// Only a product makes one: a negation is written `0 - a`, and division and remainder give plain
+  /// zero. So does a conversion, unless the native form looks through it to the product.
   /// </summary>
   private bool CanBeNegativeZero(Expression expr) {
     expr = erasure.Strip(expr);
     return Literals.Integer(expr) == null && expr switch {
-      ConversionExpr conversion => TypeFacts.Newtype(conversion.E.Type) != null && CanBeNegativeZero(conversion.E),
+      ConversionExpr conversion => LooksThrough(conversion) && CanBeNegativeZero(conversion.E),
       BinaryExpr { ResolvedOp: ResolvedOp.Add } sum => CanBeNegativeZero(sum.E0) && CanBeNegativeZero(sum.E1),
       BinaryExpr { ResolvedOp: ResolvedOp.Sub } difference => CanBeNegativeZero(difference.E0),
       BinaryExpr { ResolvedOp: ResolvedOp.Mul } product =>
@@ -117,20 +124,28 @@ public sealed partial class ExpressionEmitter {
     }
 
     return expr switch {
-      ConversionExpr conversion when TypeFacts.Newtype(conversion.E.Type) != null || IsSmall(conversion.E) =>
-        Native(conversion.E),
+      ConversionExpr conversion when LooksThrough(conversion) => Native(conversion.E),
       ConversionExpr conversion => BigSource(conversion).Dot("toInt()"),
       _ when IsComputed(expr) => Operate(expr, Native),
       _ => Value(expr),
     };
   }
 
+  /// <summary>
+  /// Whether the native form of a conversion is that of its operand, so that nothing of the conversion
+  /// is left in the Dart.
+  /// </summary>
+  private bool LooksThrough(ConversionExpr conversion) => IsNative(conversion.E.Type) || IsSmall(conversion.E);
+
+  /// <summary>Whether every value of the type is a Dart int: a bounded newtype or <c>char</c>.</summary>
+  private static bool IsNative(Type type) => TypeFacts.Newtype(type) != null || TypeFacts.IsChar(type);
+
   /// <summary>Whether an expression of type int is computed exactly on native ints, on every platform.</summary>
   private bool IsSmall(Expression expr) {
     expr = erasure.Strip(expr);
     return TypeFacts.IsBigInt(expr.Type) && expr switch {
       BinaryExpr { ResolvedOp: ResolvedOp.Add or ResolvedOp.Sub } sum => IsAtom(sum.E0) && IsAtom(sum.E1),
-      ConversionExpr conversion => TypeFacts.Newtype(conversion.E.Type) != null,
+      ConversionExpr conversion => IsNative(conversion.E.Type),
       _ => IsAtom(expr),
     };
   }
@@ -150,7 +165,7 @@ public sealed partial class ExpressionEmitter {
       return test.Collection.Dot(test.IsEmpty ? "isEmpty" : "isNotEmpty");
     }
 
-    var native = TypeFacts.Newtype(e.E0.Type) != null || TypeFacts.IsChar(e.E0.Type) || (IsSmall(e.E0) && IsSmall(e.E1));
+    var native = IsNative(e.E0.Type) || (IsSmall(e.E0) && IsSmall(e.E1));
     if (!native) {
       return DartExpr.Binary(Value(e.E0), op, Compared(e.E1, e.E0.Type), binds);
     }

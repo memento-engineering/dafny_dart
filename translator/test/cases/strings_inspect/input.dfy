@@ -147,3 +147,119 @@ module Lines {
     [mark, mark]
   }
 }
+
+// char converts as a bounded newtype does, and has no wrapper.
+module Conversions {
+  export
+    reveals Code, Digit, Step
+    provides CodeAt, IsAscii, CodeOf, FromCode, FromInt, FromLength, FromReal, DigitOf, AsReal, StartsWithCode,
+      Multiplied, ThroughChar, ThroughCharAndInt, ThroughInt
+
+  newtype Code = x: int | 0 <= x < 0x80
+
+  newtype Digit = d: int | 0 <= d <= 9
+
+  newtype Step = s: int | -10 <= s <= 10
+
+  function CodeAt(text: string, index: int): int {
+    if 0 <= index < |text| then text[index] as int else -1
+  }
+
+  predicate IsAscii(text: string) { |text| == 1 && text[0] as int < 0x80 }
+
+  function CodeOf(text: string): Code {
+    if IsAscii(text) then text[0] as Code else 0
+  }
+
+  function FromCode(code: Code): char { code as char }
+
+  function FromInt(n: int): char { if 0 <= n < 0xD800 then n as char else ' ' }
+
+  function FromLength(text: string): char { if |text| < 0x80 then |text| as char else ' ' }
+
+  function FromReal(r: real): char {
+    if r == r.Floor as real && 0.0 <= r < 128.0 then r as char else ' '
+  }
+
+  function DigitOf(text: string): Digit {
+    if |text| == 1 && '0' <= text[0] <= '9' then (text[0] as int - '0' as int) as Digit else 0
+  }
+
+  function AsReal(text: string): real { if |text| == 0 then 0.0 else text[0] as real }
+
+  predicate StartsWithCode(text: string, code: Code) { |text| > 0 && text[0] == code as char }
+
+  // JavaScript has a negative zero, and no conversion lets one through.
+  function Multiplied(a: Step, b: Step): char {
+    if 0 <= a as int * b as int <= 10 then (a * b) as char else ' '
+  }
+
+  function ThroughChar(a: Step, b: Step): Step {
+    if 0 <= a as int * b as int <= 10 then ((a * b) as char) as Step else 0
+  }
+
+  function ThroughCharAndInt(a: Step, b: Step): Step {
+    if 0 <= a as int * b as int <= 10 then (((a * b) as char) as int) as Step else 0
+  }
+
+  function ThroughInt(a: Step, b: Step): Step {
+    if 0 <= a as int * b as int <= 10 then ((a * b) as int) as Step else 0
+  }
+}
+
+// A small tokenizer: it walks a string by its index and matches on the characters.
+module Tokens {
+  export
+    reveals Token
+    provides Tokenize, IsShout, Unescaped
+
+  datatype Token = Open | Close | Comma | Word(text: string) | Sign(mark: char)
+
+  /** The tokens of [text], without the spaces and line feeds between them. */
+  function Tokenize(text: string): seq<Token> { TokensFrom(text, 0) }
+
+  function TokensFrom(text: string, at: nat): seq<Token>
+    requires at <= |text|
+    decreases |text| - at
+  {
+    if at == |text| then [] else
+      match text[at]
+      case '{' => [Open] + TokensFrom(text, at + 1)
+      case '}' => [Close] + TokensFrom(text, at + 1)
+      case ',' => [Comma] + TokensFrom(text, at + 1)
+      case ' ' | '\n' => TokensFrom(text, at + 1)
+      case c =>
+        if IsLetter(c) then
+          var end := WordEnd(text, at + 1);
+          [Word(text[at..end])] + TokensFrom(text, end)
+        else [Sign(c)] + TokensFrom(text, at + 1)
+  }
+
+  predicate IsLetter(c: char) { 'a' <= c <= 'z' || 'A' <= c <= 'Z' }
+
+  function WordEnd(text: string, at: nat): nat
+    requires at <= |text|
+    ensures at <= WordEnd(text, at) <= |text|
+    decreases |text| - at
+  {
+    if at < |text| && IsLetter(text[at]) then WordEnd(text, at + 1) else at
+  }
+
+  /** Whether the last token is an exclamation mark. */
+  predicate IsShout(text: string) {
+    var tokens := Tokenize(text);
+    if |tokens| == 0 then false else
+      match tokens[|tokens| - 1]
+      case Sign('!') => true
+      case _ => false
+  }
+
+  /** What the first two characters stand for, where a backslash in front of an n is a line feed. */
+  function Unescaped(text: string): string {
+    if |text| < 2 then text else
+      match (text[0], text[1])
+      case ('\\', 'n') => "\n"
+      case ('\\', c) => [c]
+      case (c, _) => [c]
+  }
+}

@@ -15,6 +15,8 @@ public sealed partial class ExpressionEmitter {
         return string.Join(" || ", either.Alternatives.Select(alternative => Pattern(alternative, type, place)));
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr literal } when !types.CodePoints:
         return StringLiteral.Of(literal);
+      case LitPattern { OptimisticallyDesugaredLit: CharLiteralExpr literal }:
+        return CharLiteral.Of(literal);
       case LitPattern { OptimisticallyDesugaredLit.Value: bool value }:
         return value ? "true" : "false";
       case LitPattern { OptimisticallyDesugaredLit.Value: BigInteger value } when TypeFacts.Newtype(type) != null:
