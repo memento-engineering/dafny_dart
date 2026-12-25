@@ -1,4 +1,5 @@
 using DafnyDart.Model;
+using BigDec = Microsoft.BaseTypes.BigDec;
 using ResolvedOp = Microsoft.Dafny.BinaryExpr.ResolvedOpcode;
 
 namespace DafnyDart.Check;
@@ -168,7 +169,7 @@ public sealed class ExpressionChecker {
 
   private void VisitLiteral(LiteralExpr literal) {
     var supported = literal is StringLiteralExpr
-      || (literal.GetType() == typeof(LiteralExpr) && literal.Value is bool or BigInteger);
+      || (literal.GetType() == typeof(LiteralExpr) && literal.Value is bool or BigInteger or BigDec);
     if (!supported) {
       RefuseKind(literal);
     }
@@ -219,7 +220,8 @@ public sealed class ExpressionChecker {
       case ResolvedOp.Lt or ResolvedOp.Le or ResolvedOp.Gt or ResolvedOp.Ge:
       case ResolvedOp.Add or ResolvedOp.Sub or ResolvedOp.Mul or ResolvedOp.Div or ResolvedOp.Mod:
         // An operand of another numeric type is refused for its type.
-        if (types.Check(binary.E0.Type, binary.E0.Origin) && !TypeFacts.IsInteger(binary.E0.Type)) {
+        if (types.Check(binary.E0.Type, binary.E0.Origin)
+            && !(TypeFacts.IsInteger(binary.E0.Type) || TypeFacts.IsReal(binary.E0.Type))) {
           RefuseKind(binary);
         } else {
           VisitAll([binary.E0, binary.E1]);
