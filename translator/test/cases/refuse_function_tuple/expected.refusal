@@ -1,0 +1,2 @@
+input.dfy(7,
+Dart backend: unsupported function type: a tuple holds no function, because a tuple is compared by content and a function has only identity; pass the function on its own

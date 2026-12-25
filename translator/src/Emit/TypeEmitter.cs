@@ -52,6 +52,8 @@ public sealed class TypeEmitter {
       case SeqType seq: return $"{Runtime("ValueSeq")}<{argument(seq.Arg)}>";
       case SetType { Finite: true } set: return $"{Runtime("ValueSet")}<{argument(set.Arg)}>";
       case MapType { Finite: true } map: return $"{Runtime("ValueMap")}<{argument(map.Domain)}, {argument(map.Range)}>";
+      case UserDefinedType when TypeFacts.ArrowOf(type) is { } arrow:
+        return $"{argument(arrow.Result)} Function({string.Join(", ", arrow.Parameters.Select(argument))})";
       case UserDefinedType user when TypeFacts.StandsFor(user) is { } meant:
         return argument(meant);
       case UserDefinedType user:

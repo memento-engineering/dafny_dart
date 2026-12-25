@@ -1,5 +1,14 @@
 namespace DafnyDart.Model;
 
+/// <summary>A type that is written with an arrow.</summary>
+/// <param name="Parameters">The types in front of the arrow.</param>
+/// <param name="Result">The type behind it.</param>
+/// <param name="ReadsHeap">
+/// Whether it is the general arrow <c>~&gt;</c>, whose functions may read the heap, and not <c>-&gt;</c> or
+/// <c>--&gt;</c>.
+/// </param>
+public sealed record Arrow(IReadOnlyList<Type> Parameters, Type Result, bool ReadsHeap);
+
 /// <summary>Questions about resolved Dafny types that the checker and the emitter share.</summary>
 public static class TypeFacts {
   /// <summary>The bounded newtype behind a type, or null.</summary>
@@ -37,6 +46,25 @@ public static class TypeFacts {
 
     return type;
   }
+
+  /// <summary>
+  /// Reads a type that is itself an arrow, or returns null. A synonym that the author gave an arrow is not
+  /// one; <see cref="StandsForArrow"/> looks through it.
+  /// </summary>
+  public static Arrow? ArrowOf(Type type) {
+    // Dafny declares every arrow itself, under names that no source can write.
+    if (type.Normalize() is not UserDefinedType { ResolvedClass.Name: var name } user) {
+      return null;
+    }
+
+    var readsHeap = ArrowType.IsArrowTypeName(name);
+    return readsHeap || ArrowType.IsPartialArrowTypeName(name) || ArrowType.IsTotalArrowTypeName(name)
+      ? new Arrow([.. user.TypeArgs.SkipLast(1)], user.TypeArgs[^1], readsHeap)
+      : null;
+  }
+
+  /// <summary>Whether the type is an arrow, or a synonym that stands for one.</summary>
+  public static bool StandsForArrow(Type type) => ArrowOf(Expand(type)) != null;
 
   /// <summary>Whether the declaration is Dafny's built-in subset type <c>nat</c>.</summary>
   public static bool IsNat(TopLevelDecl? declaration) =>

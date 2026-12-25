@@ -1,0 +1,2 @@
+input.dfy(3,
+Dart backend: unsupported function type: a field holds no function, because a datatype is compared by content and a function has only identity; use a datatype that says which case is wanted

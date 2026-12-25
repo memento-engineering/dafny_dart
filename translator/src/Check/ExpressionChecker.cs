@@ -61,7 +61,7 @@ public sealed class ExpressionChecker {
         return;
     }
 
-    if (!types.Check(expr.Type, expr.Origin)) {
+    if (!CheckType(expr)) {
       return;
     }
 
@@ -100,6 +100,13 @@ public sealed class ExpressionChecker {
       default: RefuseKind(expr); break;
     }
   }
+
+  // The type of an expression is Dafny's own, so an arrow in it is not one that the author wrote.
+  private bool CheckType(Expression expr) => types.Check(expr.Type, expr.Origin, FunctionPlace.Open, isInferred: true);
+
+  // Dafny infers the type of a variable that the author wrote none for.
+  private bool CheckType(BoundVar variable, FunctionPlace place) =>
+    types.Check(variable.Type, variable.Origin, place, isInferred: !variable.IsTypeExplicit);
 
   // The functions of a refused type are refused along with it.
   private bool IsRefused(Function function) =>
@@ -238,7 +245,7 @@ public sealed class ExpressionChecker {
       case ResolvedOp.Lt or ResolvedOp.Le or ResolvedOp.Gt or ResolvedOp.Ge:
       case ResolvedOp.Add or ResolvedOp.Sub or ResolvedOp.Mul or ResolvedOp.Div or ResolvedOp.Mod:
         // An operand of another numeric type is refused for its type.
-        if (types.Check(binary.E0.Type, binary.E0.Origin) && !IsNumber(binary.E0.Type)) {
+        if (CheckType(binary.E0) && !IsNumber(binary.E0.Type)) {
           RefuseKind(binary);
         } else {
           VisitAll([binary.E0, binary.E1]);
@@ -338,7 +345,7 @@ public sealed class ExpressionChecker {
   private void VisitSelect(SeqSelectExpr select) {
     var isString = TypeFacts.IsString(select.Seq.Type);
     var isMap = select.Seq.Type.AsMapType != null;
-    if (!types.Check(select.Seq.Type, select.Seq.Origin)) {
+    if (!CheckType(select.Seq)) {
       // the collection itself is refused
     } else if (isString && !program.CodePoints) {
       Refuse(select, select.SelectOne ? "string index" : "string slice", StringReason);
@@ -440,9 +447,11 @@ public sealed class ExpressionChecker {
       }
     }
 
-    foreach (var variable in let.LHSs.SelectMany(p => p.Vars).Where(v => !v.IsGhost)) {
-      types.Check(variable.Type, variable.Origin);
-      scope.Declare(variable);
+    foreach (var pattern in let.LHSs) {
+      foreach (var variable in pattern.Vars.Where(v => !v.IsGhost)) {
+        CheckType(variable, pattern.Var != null ? FunctionPlace.Open : FunctionPlace.Elsewhere);
+        scope.Declare(variable);
+      }
     }
 
     Visit(let.Body, statement: true);

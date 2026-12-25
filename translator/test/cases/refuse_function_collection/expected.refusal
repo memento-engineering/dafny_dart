@@ -1,0 +1,4 @@
+input.dfy(7,
+input.dfy(9,
+input.dfy(11,
+Dart backend: unsupported function type: a collection holds no function, because a collection is compared by content and a function has only identity; use a datatype that says which case is wanted

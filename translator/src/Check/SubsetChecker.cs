@@ -50,7 +50,7 @@ public sealed class SubsetChecker {
       switch (declaration) {
         case DatatypeDecl datatype:
           foreach (var ctor in datatype.Ctors) {
-            CheckParameters(Datatypes.CompiledFields(ctor).ToList(), types,
+            CheckParameters(Datatypes.CompiledFields(ctor).ToList(), types, FunctionPlace.Field,
               _ => $"field of constructor '{ctor.Name}'", _ => $"field of constructor '{ctor.Name}'");
           }
 
@@ -60,7 +60,7 @@ public sealed class SubsetChecker {
 
           break;
         case TypeSynonymDecl synonym:
-          types.Check(synonym.Rhs, synonym.NameNode.Origin);
+          types.Check(synonym.Rhs, synonym.NameNode.Origin, FunctionPlace.Open);
           break;
         case Function function:
           CheckFunction(function, names, types);
@@ -105,11 +105,15 @@ public sealed class SubsetChecker {
   }
 
   private void CheckFunction(Function function, NameTable names, TypeChecker types) {
+    var isPublic = program.IsPublic(function);
     CheckParameters(function.Ins.Where(p => !p.IsGhost).ToList(), types,
+      isPublic ? FunctionPlace.PublicParameter : FunctionPlace.Open,
       p => $"parameter '{p.Name}' of function '{function.Name}'",
       p => $"default value of parameter '{p.Name}' of function '{function.Name}'");
-    types.Check(function.ResultType, function.NameNode.Origin);
-    if (program.IsPublic(function)) {
+    types.Check(function.ResultType, function.NameNode.Origin,
+      isPublic ? FunctionPlace.PublicResult : FunctionPlace.Open);
+    types.EndSignature();
+    if (isPublic) {
       CheckTotal(function);
     }
 
@@ -118,12 +122,12 @@ public sealed class SubsetChecker {
 
   // Dart takes optional positional parameters or named ones, last in both cases, and constants as
   // default values. The parameters are the compiled ones of a function or a constructor.
-  private void CheckParameters(List<Formal> parameters, TypeChecker types,
+  private void CheckParameters(List<Formal> parameters, TypeChecker types, FunctionPlace place,
     System.Func<Formal, string> phrase, System.Func<Formal, string> defaultPhrase) {
     var hasNamed = parameters.Any(p => p.IsNameOnly);
     var afterDefault = false;
     foreach (var parameter in parameters) {
-      var isSupported = types.Check(parameter.Type, parameter.Origin);
+      var isSupported = types.Check(parameter.Type, parameter.Origin, place);
       if (!parameter.IsNameOnly && parameter.DefaultValue != null && hasNamed) {
         refusals.Add(parameter.Origin, phrase(parameter),
           $"'{parameter.Name}' has a default value by position next to a nameonly one, and Dart allows only one of the two; make it nameonly too");

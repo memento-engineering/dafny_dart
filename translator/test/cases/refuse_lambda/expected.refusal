@@ -1,2 +1,4 @@
-input.dfy(4,
-Dart backend: unsupported function value
+input.dfy(5,
+input.dfy(7,
+input.dfy(9,
+Dart backend: unsupported function type: a parameter of a public function takes no function, because a closure written in Dart is not verified and can throw, not return or answer differently for the same argument; take data instead, or leave the function out of the module's default export set
