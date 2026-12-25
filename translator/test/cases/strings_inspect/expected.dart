@@ -257,6 +257,11 @@ Rational asReal(ValueString text) => text.isEmpty
 bool startsWithCode(ValueString text, Code code) =>
     text.isNotEmpty && text[0] == code;
 
+bool isSameCharacter(Code code, Digit digit) => switch (code) {
+  0x20 => false,
+  final c => c == digit,
+};
+
 int multiplied(Step a, Step b) =>
     BigInt.zero <= BigInt.from(a) * BigInt.from(b) &&
         BigInt.from(a) * BigInt.from(b) <= BigInt.from(10)

@@ -1108,7 +1108,8 @@ literal cannot be a pattern. Compare with `if`, or match on a bounded newtype.
 
 Cases: `match_patterns`, `strings_inspect`, `datatype_generic` and `datatype_recursive` (nested
 patterns), `tuples`, `let_if` and `match_statements` (statement form), `ghost_field_patterns`,
-`refuse_missing_case`, `refuse_int_literal_pattern`, `refuse_ghost_field_pattern`,
+`refuse_missing_case`, `refuse_code_points_char_pattern`, `refuse_int_literal_pattern`,
+`refuse_ghost_field_pattern`,
 `refuse_ghost_field_constructor`, `refuse_match_statement_record`, `refuse_match_statement_tuple`,
 `refuse_bare_constructor_pattern`.
 
@@ -1821,8 +1822,9 @@ character for a Unicode scalar value. `toString()` gives the `String` back. Each
 in the length of the text. So use the option for a library that has to look at characters, and leave
 it out for one that only compares and joins strings.
 
-Cases: `strings`, `strings_empty`, `refuse_string_length`, `refuse_char`, `strings_code_points`,
-`strings_inspect`,
+Cases: `strings`, `strings_empty`, `refuse_string_length`, `refuse_string_operations`, `refuse_char`,
+`strings_code_points`, `strings_inspect`, `refuse_code_points_whole_slice`,
+`refuse_code_points_char_pattern`,
 `value_string_name`, `refuse_code_points_literal_pattern`, `refuse_code_points_default`,
 `refuse_code_points_empty_default`, `refuse_code_points_field_default`,
 `refuse_code_points_default_constant`, `refuse_code_points_string_quantifier`,
@@ -2479,15 +2481,18 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `refuse_real_field_default` | a `real` as the default value of a field |
 | `refuse_code_points_default_constant` | with `--code-points`, a default value of type `int`; the reason does not count a string among the constants |
 | `refuse_code_points_string_quantifier` | with `--code-points`, quantifiers and a set comprehension over a string |
-| `refuse_code_points_char_parameter` | public functions with `char` in the type of a parameter: alone, in a set and in a datatype; one with a string is accepted |
+| `refuse_code_points_char_parameter` | public functions with `char` in the type of a parameter: alone, in a set, in a datatype, in a tuple and under a synonym, also one that another module only provides; one with a string is accepted |
 | `refuse_code_points_char_arithmetic` | `+` and `-` on characters |
 | `refuse_code_points_char_default` | a character literal as the default value of a field and of a parameter |
-| `refuse_code_points_char_type_argument` | `char` for an element parameter: of a function, also under a synonym, of a datatype and of one that holds such a datatype |
-| `refuse_code_points_char_duplicate_key` | a map display with one character twice, also spelled in two ways |
+| `refuse_code_points_char_type_argument` | `char` for an element parameter: of a function, also under a synonym, of a datatype and of one that holds such a datatype; of functions that have the sequence in the result type, in a datatype and in a set in a tuple |
+| `refuse_code_points_char_duplicate_key` | a map display with one character twice, also spelled in two ways and as a converted number |
+| `refuse_code_points_char_pattern` | matches on a character without a case for the rest, one of them with one character spelled in two ways |
+| `refuse_code_points_whole_slice` | with `--code-points`, a slice of a string without bounds |
 | `refuse_real_literal_pattern` | a literal pattern of type `real` |
 | `refuse_real_type_name` | a datatype `Rational`, which becomes `Rational_`, next to one with that name |
 | `refuse_char` | `char` without the option |
 | `refuse_string_length` | `\|s\|` on a string without the option |
+| `refuse_string_operations` | a slice, both prefix comparisons, `in`, `!in`, a quantifier and an index on a string without the option |
 | `refuse_code_points_literal_pattern` | with `--code-points`, a string literal as a pattern |
 | `refuse_code_points_default` | with `--code-points`, a string literal as the default value of a parameter |
 | `refuse_code_points_empty_default` | the same for the empty string, written `[]` |

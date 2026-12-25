@@ -157,6 +157,14 @@ void main() {
       expect(inspect.fromCode(inspect.codeOf(text('A'))), 0x41);
       expect(inspect.startsWithCode(text('AB'), inspect.Code(0x41)), isTrue);
       expect(inspect.startsWithCode(text('B'), inspect.Code(0x41)), isFalse);
+      expect(
+        inspect.isSameCharacter(inspect.Code(9), inspect.Digit(9)),
+        isTrue,
+      );
+      expect(
+        inspect.isSameCharacter(inspect.Code(0x39), inspect.Digit(9)),
+        isFalse,
+      );
       expect(inspect.digitOf(text('7')).toInt(), 7);
       expect(inspect.digitOf(text(emoji)).toInt(), 0);
     });

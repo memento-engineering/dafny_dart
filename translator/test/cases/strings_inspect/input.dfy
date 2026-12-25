@@ -153,7 +153,7 @@ module Conversions {
   export
     reveals Code, Digit, Step
     provides CodeAt, IsAscii, CodeOf, FromCode, FromInt, FromLength, FromReal, DigitOf, AsReal, StartsWithCode,
-      Multiplied, ThroughChar, ThroughCharAndInt, ThroughInt
+      IsSameCharacter, Multiplied, ThroughChar, ThroughCharAndInt, ThroughInt
 
   newtype Code = x: int | 0 <= x < 0x80
 
@@ -188,6 +188,13 @@ module Conversions {
   function AsReal(text: string): real { if |text| == 0 then 0.0 else text[0] as real }
 
   predicate StartsWithCode(text: string, code: Code) { |text| > 0 && text[0] == code as char }
+
+  // Dart gives the variable of the pattern the type Code, and compares it with a Digit.
+  predicate IsSameCharacter(code: Code, digit: Digit) {
+    match code as char
+    case ' ' => false
+    case c => c == digit as char
+  }
 
   // JavaScript has a negative zero, and no conversion lets one through.
   function Multiplied(a: Step, b: Step): char {

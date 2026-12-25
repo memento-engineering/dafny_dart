@@ -10,6 +10,12 @@ module Generic {
     if |items| == 0 then fallback else items[0]
   }
 
+  function Twice<T>(item: T): seq<T> { [item, item] }
+
+  function Count<T>(box: Box<T>): int { |box.items| }
+
+  function Size<T(==)>(pair: (int, set<seq<T>>)): int { pair.0 + |pair.1| }
+
   function First(text: string): char {
     Head(text, ' ') // refused
   }
@@ -24,5 +30,17 @@ module Generic {
 
   function Empty(): Shelf<char> { // refused
     Bare
+  }
+
+  function Doubled(text: string): string {
+    if text == "" then text else Twice(text[0]) // refused
+  }
+
+  function Counted(): int {
+    Count<char>(Box([])) // refused
+  }
+
+  function Sized(text: string): int {
+    Size((1, {text})) // refused
   }
 }

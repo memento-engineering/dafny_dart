@@ -1,7 +1,13 @@
-input.dfy(14,
-input.dfy(18,
-input.dfy(21,
-input.dfy(25,
+input.dfy(20,
+input.dfy(24,
+input.dfy(27,
+input.dfy(31,
+input.dfy(36,
+input.dfy(40,
+input.dfy(44,
 Dart backend: unsupported type argument 'char' of 'Head': 'Head' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Head' for string
 Dart backend: unsupported type argument 'char' of 'Box': 'Box' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Box' for string
 Dart backend: unsupported type argument 'char' of 'Shelf': 'Shelf' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Shelf' for string
+Dart backend: unsupported type argument 'char' of 'Twice': 'Twice' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Twice' for string
+Dart backend: unsupported type argument 'char' of 'Count': 'Count' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Count' for string
+Dart backend: unsupported type argument 'char' of 'Size': 'Size' holds a sequence of its type parameter, and a string is a ValueString and not a ValueSeq; write 'Size' for string
