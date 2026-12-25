@@ -761,6 +761,36 @@ void main() {
     expect(prepended.last, 0);
   });
 
+  test('a loop that appends to a string does not copy each time', () {
+    const steps = 200000;
+    const allowed = Duration(seconds: 5);
+    final watch = Stopwatch()..start();
+    var text = ValueString.empty();
+    for (var i = 1; i <= steps; i++) {
+      text = text + ValueString('x');
+      if (i % 1000 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(text.length, steps);
+    expect(text[0], 0x78);
+    expect(text[steps - 1], 0x78);
+  });
+
+  test('a loop that takes a string apart does not copy each time', () {
+    const steps = 200000;
+    const allowed = Duration(seconds: 5);
+    var rest = ValueString('x' * steps + 'y');
+    final watch = Stopwatch()..start();
+    for (var i = 1; i <= steps; i++) {
+      rest = rest.sublist(1);
+      if (i % 100 == 0 && watch.elapsed > allowed) {
+        fail('$i of $steps steps took ${watch.elapsed}');
+      }
+    }
+    expect(rest, ValueString('y'));
+  });
+
   test('a loop that adds entries to a map does not copy each time', () {
     const steps = 100000;
     const allowed = Duration(seconds: 5);
