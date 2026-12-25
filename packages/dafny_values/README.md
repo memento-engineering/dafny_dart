@@ -41,8 +41,8 @@ third * Rational.fromInt(3) == Rational.fromInt(1); // true
 
 `ValueString` holds text as Unicode scalar values, which is what a Dafny string counts. The string
 of one emoji has length 1, where a Dart `String` counts UTF-16 code units and gives 2. It is the
-type for a library that is translated with its strings as Unicode scalar values. The translator
-does not emit it yet.
+type of every string in a library that is translated with `--code-points`. The header of such a
+library says `// Strings: code points`.
 
 - `ValueString(text)` converts a Dart `String`. It throws a `FormatException` at a lone surrogate,
   so replace those first when the text can be ill-formed.
