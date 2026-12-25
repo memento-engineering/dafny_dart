@@ -1651,6 +1651,8 @@ holds no recursive call, and `B` is a branch without a recursive call.
 | `E + F(...)` | `string` | `String acc = '';` | `acc += E;` | `return acc + B;` |
 | `F(...) + E` | `string` | `String acc = '';` | `acc = E + acc;` | `return B + acc;` |
 | either of the two | `string` with `--code-points` | `ValueString acc = .empty();` | as for `string` | as for `string` |
+| `E + F(...)`, the call on the right of every union | `set<T>` | `ValueSet<T> acc = .empty();` | `acc = acc.union(E);` | `return acc.union(B);` |
+| `F(...) - E` | `set<T>` | `ValueSet<T> acc = .empty();` | `acc = acc.union(E);` | `return B.difference(acc);` |
 
 ```dafny
 function From(edges: seq<Edge>, source: string): seq<Edge> {
@@ -1678,21 +1680,26 @@ ValueSeq<Edge> from(ValueSeq<Edge> edges, String source) {
   operand is the recursive call, or an `if`, a `match` or a `let` that leads to recursive calls.
   `E` therefore reads the parameters of the current step.
 - A branch `B` that is the literal the accumulator starts from returns the accumulator alone:
-  `return acc;` for `0` under `+`, for `1` under `*`, for `[]` and for `""`. Under `-` the return
-  is always `return B - acc;`.
+  `return acc;` for `0` under `+`, for `1` under `*`, for `[]`, for `""` and for `{}` under `+`.
+  Under `-` the return is always `return B - acc;`, and on sets `return B.difference(acc);`.
 - In a walk, the `return` for `B` stands after the for-in loop when `B` is the empty branch, as
   above. For any other `B` it stands inside the loop.
 - For sequences and strings the two forms keep the order of the elements: with the call on the
   right the accumulator grows at its end, and with the call on the left it grows at its start.
+- Both loops over a set iterate as the recursion does: a union keeps the order of first appearance,
+  and a difference keeps the order of `B`.
 - A function may have the call on the left of `+` or `*` in one branch and on the right in
-  another when its result is an integer. Dafny does not accept that for sequences and strings.
+  another when its result is an integer. Dafny does not accept that for sequences and strings. It
+  does for a union of sets, and such a function stays recursive.
 
 The loop adds and multiplies in another order than the recursion does: the recursion works from
 the last operand back, the loop from the first one on. For `BigInt`, for sequences and for strings
 the result is the same, because these operations are exact and associative, and `+` and `*` on
-integers do not depend on the order of their operands. The loop also evaluates `E` before the new
-arguments where Dafny, for a call on the left, would evaluate it after the call returns. Compiled
-expressions have no effects, and Dafny proved that none of them fails, so no program can tell.
+integers do not depend on the order of their operands. For sets it is the same in content and in
+order: a union is associative, and removing elements one operand after the other gives what
+removing their union gives. The loop also evaluates `E` before the new arguments where Dafny, for a
+call on the left, would evaluate it after the call returns. Compiled expressions have no effects,
+and Dafny proved that none of them fails, so no program can tell.
 
 #### The accumulator
 
@@ -1713,7 +1720,9 @@ with the same Dart name is refused; rename the variable.
 - An accumulator whose result is a bounded newtype. The loop would add in another order than the
   recursion, Dafny proved the range only for the intermediate results of the recursion, and a
   Dart `int` is exact only within ±(2^53−1) on the web.
-- An accumulator whose result is a set, with union or difference. Deferred.
+- A union of sets with the call on the left, as in `F(...) + E`, also when another union of the
+  function has the call on the right. A loop that keeps the order would add everything collected so
+  far again at every step, where the recursion adds one element.
 - An accumulator whose result is a `real`. Deferred. A plain tail call that carries a `real` is a
   loop.
 - A function with a recursive call at other type arguments than its own type parameters, those of the
@@ -1769,9 +1778,10 @@ Why loops with reassigned parameters, where a loop is no walk over a sequence: i
 Dart author writes for a tail call, it needs no names beyond the function's own, and the record
 assignment states in one line that the new values belong together.
 
-Cases: `loops`, `loops_accumulators`, `loops_concat`, `loops_closures`, `loops_accumulator_name`,
-`loops_for_in`, `loops_for_in_name`, `recursion_kept`, `datatype_recursive`, `datatype_methods`,
-`modules`, `named_parameters`, `shorthands`, `refuse_accumulator_name`.
+Cases: `loops`, `loops_accumulators`, `loops_concat`, `loops_set_accumulators`, `loops_closures`,
+`loops_accumulator_name`, `loops_for_in`, `loops_for_in_name`, `recursion_kept`,
+`datatype_recursive`, `datatype_methods`, `modules`, `named_parameters`, `shorthands`,
+`refuse_accumulator_name`.
 
 ## Booleans and equality
 
@@ -2826,6 +2836,7 @@ an option of Dafny, with the line on strings before the one on the missing proof
 | `loops` | tail calls as loops: one parameter and several, new values that read each other, `let` and `match` in a loop, `continue`, a ghost parameter, a recursive call in a ghost variable, `{:tailrecursion}`, a call that changes nothing |
 | `loops_accumulators` | `+`, `-` and `*` on `int` around the call, on either side; a branch that only calls; a start value other than the literal; calls in the branches of an `if` |
 | `loops_concat` | `+` on sequences and on strings with the call on the right and on the left |
+| `loops_set_accumulators` | a union of sets with the call on the right and a difference as loops, an empty and another base for both, a branch that only calls; a union with the call on the left, and one with the call on either side, which stay recursive |
 | `loops_closures` | a quantifier in a condition, in a new value and in an accumulated operand; a set comprehension as a new value |
 | `loops_nested` | loops around every nesting of `let`, `if` and `match`; tail calls that leave arguments to their defaults |
 | `defaults_code_points` | with `--code-points`: the kinds of constant that stay default values, empty collections of strings among them |
@@ -3060,8 +3071,8 @@ refusal until a case covers it.
 
 Some simplifications are not refusals and may be revisited.
 
-- An accumulator over a set, with union or difference, an accumulator over a `real` and an
-  accumulator over a bounded newtype stay recursive.
+- A union of sets with the call on the left, an accumulator over a `real` and an accumulator over a
+  bounded newtype stay recursive.
 - The note `Recursive: ...` is on the function that calls itself only. Its callers, and functions
   that call each other in a cycle, have none.
 - A generated call writes out an argument that the Dafny call left to its default.
