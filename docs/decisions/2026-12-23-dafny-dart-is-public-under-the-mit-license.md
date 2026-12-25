@@ -11,7 +11,7 @@ register:
   slug: "dafny-dart-is-public-under-the-mit-license"
   surfaces:
     - "LICENSE"
-    - "CLAUDE.md"
+    - "AGENTS.md"
   obsoletes: []
   updates:
     - "dafny-dart-stays-private-until-the-first-milestone-passes"

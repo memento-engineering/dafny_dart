@@ -10,7 +10,7 @@ register:
   spec: 1
   slug: "dafny-dart-stays-private-until-the-first-milestone-passes"
   surfaces:
-    - "CLAUDE.md"
+    - "AGENTS.md"
   obsoletes: []
   updates: []
   obsoleted-by: null
