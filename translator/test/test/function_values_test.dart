@@ -1,4 +1,3 @@
-import 'package:dafny_values/dafny_values.dart';
 import 'package:test/test.dart';
 
 import '../cases/function_values/expected.dart';
