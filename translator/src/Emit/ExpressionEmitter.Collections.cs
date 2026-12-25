@@ -41,6 +41,10 @@ public sealed partial class ExpressionEmitter {
   }
 
   private DartExpr Select(SeqSelectExpr select) {
+    if (walk?.IsElement(select) == true) {
+      return DartExpr.Primary(Walk.Element);
+    }
+
     var collection = Value(select.Seq);
     if (select.Seq.Type.AsMapType != null) {
       return DartExpr.Primary($"{collection.Tight}[{Value(select.E0!).Text}]");

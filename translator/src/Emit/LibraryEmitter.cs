@@ -24,7 +24,7 @@ public sealed class LibraryEmitter {
   public string Emit() {
     var datatypes = new DatatypeEmitter(names, types, docs);
     var newtypes = new NewtypeEmitter(names, types, docs);
-    var functions = new FunctionEmitter(names, types, docs);
+    var functions = new FunctionEmitter(program, names, types, docs);
     var declarations = program.Declarations.SelectMany<Declaration, string>(declaration => declaration switch {
       IndDatatypeDecl datatype => datatypes.Emit(datatype),
       NewtypeDecl newtype => [newtypes.Emit(newtype)],

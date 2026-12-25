@@ -114,13 +114,10 @@ String slugOr(Entry entry, {required String fallback}) =>
 
 /// Whether one of [names] is [wanted]. A named parameter of a loop.
 bool has(ValueSeq<String> names, {required String wanted}) {
-  while (true) {
-    if (names.isEmpty) {
-      return false;
-    }
-    if (names[0] == wanted) {
+  for (final item in names) {
+    if (item == wanted) {
       return true;
     }
-    names = names.sublist(1);
   }
+  return false;
 }

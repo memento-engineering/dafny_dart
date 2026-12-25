@@ -34,24 +34,18 @@ bool same(ValueSeq<String> a, ValueSeq<String> b) => a == b;
 
 ValueSeq<String> reversed(ValueSeq<String> s) {
   ValueSeq<String> acc = .empty();
-  while (true) {
-    if (s.isEmpty) {
-      return acc;
-    }
-    acc = ValueSeq<String>([s[0]]) + acc;
-    s = s.sublist(1);
+  for (final item in s) {
+    acc = ValueSeq<String>([item]) + acc;
   }
+  return acc;
 }
 
 ValueSeq<String> flat(ValueSeq<ValueSeq<String>> table) {
   ValueSeq<String> acc = .empty();
-  while (true) {
-    if (table.isEmpty) {
-      return acc;
-    }
-    acc += table[0];
-    table = table.sublist(1);
+  for (final item in table) {
+    acc += item;
   }
+  return acc;
 }
 
 ValueSeq<ValueSeq<String>> grid(ValueSeq<String> a, ValueSeq<String> b) =>
