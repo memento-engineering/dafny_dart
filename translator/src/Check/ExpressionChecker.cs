@@ -1,4 +1,5 @@
 using DafnyDart.Model;
+using BigDec = Microsoft.BaseTypes.BigDec;
 using ResolvedOp = Microsoft.Dafny.BinaryExpr.ResolvedOpcode;
 
 namespace DafnyDart.Check;
@@ -168,7 +169,7 @@ public sealed class ExpressionChecker {
 
   private void VisitLiteral(LiteralExpr literal) {
     var supported = literal is StringLiteralExpr
-      || (literal.GetType() == typeof(LiteralExpr) && literal.Value is bool or BigInteger);
+      || (literal.GetType() == typeof(LiteralExpr) && literal.Value is bool or BigInteger or BigDec);
     if (!supported) {
       RefuseKind(literal);
     }
@@ -219,7 +220,7 @@ public sealed class ExpressionChecker {
       case ResolvedOp.Lt or ResolvedOp.Le or ResolvedOp.Gt or ResolvedOp.Ge:
       case ResolvedOp.Add or ResolvedOp.Sub or ResolvedOp.Mul or ResolvedOp.Div or ResolvedOp.Mod:
         // An operand of another numeric type is refused for its type.
-        if (types.Check(binary.E0.Type, binary.E0.Origin) && !TypeFacts.IsInteger(binary.E0.Type)) {
+        if (types.Check(binary.E0.Type, binary.E0.Origin) && !IsNumber(binary.E0.Type)) {
           RefuseKind(binary);
         } else {
           VisitAll([binary.E0, binary.E1]);
@@ -255,12 +256,14 @@ public sealed class ExpressionChecker {
   }
 
   private void VisitConversion(ConversionExpr conversion) {
-    if (TypeFacts.IsInteger(conversion.E.Type) && TypeFacts.IsInteger(conversion.ToType)) {
+    if (IsNumber(conversion.E.Type) && IsNumber(conversion.ToType)) {
       Visit(conversion.E);
     } else {
-      Refuse(conversion, "conversion", "only conversions between int and bounded newtypes are compiled");
+      Refuse(conversion, "conversion", "only conversions between int, real and bounded newtypes are compiled");
     }
   }
+
+  private static bool IsNumber(Type type) => TypeFacts.IsInteger(type) || TypeFacts.IsReal(type);
 
   private void VisitCall(FunctionCallExpr call) {
     if (!program.Contains(call.Function) || call.IsByMethodCall) {
@@ -296,7 +299,7 @@ public sealed class ExpressionChecker {
         }
 
         break;
-      case SpecialField { SpecialId: SpecialField.ID.Keys }:
+      case SpecialField { SpecialId: SpecialField.ID.Keys or SpecialField.ID.Floor }:
         Visit(select.Obj);
         break;
       case SpecialField { SpecialId: SpecialField.ID.Values or SpecialField.ID.Items }:
@@ -465,6 +468,9 @@ public sealed class ExpressionChecker {
       case LitPattern literal when TypeFacts.IsBigInt(type):
         refusals.Add(literal.Origin, "literal pattern",
           "Dart has no constant BigInt; compare with if or match on a bounded newtype");
+        break;
+      case LitPattern literal when TypeFacts.IsReal(type):
+        refusals.Add(literal.Origin, "literal pattern", "a Rational is no Dart constant; compare with if");
         break;
       case LitPattern { OptimisticallyDesugaredLit: StringLiteralExpr or { Value: bool or BigInteger } }:
         break;

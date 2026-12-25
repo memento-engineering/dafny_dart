@@ -14,7 +14,7 @@ public static class NameRules {
     "required", "set", "static", "typedef", "await", "yield", "when",
     // Names the generated code uses.
     "Object", "String", "BigInt", "bool", "int", "RangeError", "override", "ValueSeq", "ValueSet",
-    "ValueMap", "EuclideanInt", "EuclideanBigInt", "NegativeZeroInt",
+    "ValueMap", "Rational", "EuclideanInt", "EuclideanBigInt", "NegativeZeroInt",
   ];
 
   // The types of dart:core that a Dafny author would write as a variable, and that are not avoided above.

@@ -1,11 +1,11 @@
 namespace DafnyDart.Model;
 
-/// <summary>Works out which collection types of the runtime package the library exports again.</summary>
+/// <summary>Works out which types of the runtime package the library exports again.</summary>
 public static class RuntimeExports {
   /// <summary>
-  /// The names among <c>ValueMap</c>, <c>ValueSeq</c> and <c>ValueSet</c> that a public signature uses,
-  /// in this order: the types of public functions, of the fields of public datatypes and of public
-  /// synonyms, seen through type arguments, tuples and synonyms.
+  /// The names among <c>Rational</c>, <c>ValueMap</c>, <c>ValueSeq</c> and <c>ValueSet</c> that a
+  /// public signature uses, in this order: the types of public functions, of the fields of public
+  /// datatypes and of public synonyms, seen through type arguments, tuples and synonyms.
   /// </summary>
   public static IReadOnlyList<string> Of(CompiledProgram program) {
     var used = new SortedSet<string>(System.StringComparer.Ordinal);
@@ -34,6 +34,7 @@ public static class RuntimeExports {
     }
 
     var name = type switch {
+      RealType => "Rational",
       SeqType when !TypeFacts.IsString(type) => "ValueSeq",
       SetType => "ValueSet",
       MapType => "ValueMap",

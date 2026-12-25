@@ -14,7 +14,7 @@ public enum Binding {
   Relational,
   /// <summary><c>+</c> and <c>-</c></summary>
   Additive,
-  /// <summary><c>*</c> and <c>%</c></summary>
+  /// <summary><c>*</c>, <c>/</c> and <c>%</c></summary>
   Multiplicative,
   /// <summary>Prefix <c>-</c> and <c>!</c>, and a negative literal.</summary>
   Prefix,
