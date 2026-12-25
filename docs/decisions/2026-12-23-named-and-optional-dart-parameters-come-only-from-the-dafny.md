@@ -15,7 +15,8 @@ register:
   obsoletes: []
   updates: []
   obsoleted-by: null
-  updated-by: []
+  updated-by:
+    - the-option-code-points-makes-every-string-of-a-library-a-value-string
   bead: "dfd-lbw"
   legacy-id: null
 ---
