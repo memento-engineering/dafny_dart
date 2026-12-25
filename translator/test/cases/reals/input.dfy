@@ -115,4 +115,40 @@ module Reals {
   function Total(values: seq<real>): real {
     if |values| == 0 then 0.0 else values[0] + Total(values[1..])
   }
+
+  function FromInt(n: int): real {
+    n as real
+  }
+
+  function FromCount(count: Count): real {
+    count as real
+  }
+
+  function Unchanged(r: real): real {
+    r as real
+  }
+
+  function LengthOf(values: seq<real>): real {
+    |values| as real
+  }
+
+  /** The largest integer that is not above [r]. */
+  function Rounded(r: real): int {
+    r.Floor
+  }
+
+  /** [r] as an integer, and zero when it is not a whole number. */
+  function Whole(r: real): int {
+    if r == r.Floor as real then r as int else 0
+  }
+
+  /** [r] as a count, and zero when it is not one. */
+  function ToCount(r: real): Count {
+    if r == r.Floor as real && 0.0 <= r <= 1000.0 then r as Count else 0
+  }
+
+  /** The value at the position [r], rounded down, and zero when there is none. */
+  function At(values: seq<real>, r: real): real {
+    if 0 <= r.Floor < |values| then values[r.Floor] else 0.0
+  }
 }

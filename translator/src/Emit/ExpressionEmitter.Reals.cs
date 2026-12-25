@@ -6,7 +6,7 @@ namespace DafnyDart.Emit;
 // A real is a Rational, an exact fraction, and has only this one form; see "Reals" in docs/subset.md.
 public sealed partial class ExpressionEmitter {
   /// <summary>
-  /// A literal or arithmetic of type real, or null for an expression that is not made of these.
+  /// A literal, arithmetic or a conversion of type real, or null for an expression that is not made of these.
   /// </summary>
   private DartExpr? Real(Expression expr) {
     if (!TypeFacts.IsReal(expr.Type)) {
@@ -19,6 +19,11 @@ public sealed partial class ExpressionEmitter {
     }
 
     return expr switch {
+      ConversionExpr conversion when TypeFacts.IsReal(conversion.E.Type) => Value(conversion.E),
+      ConversionExpr conversion when TypeFacts.Newtype(conversion.E.Type) != null =>
+        DartExpr.Primary($"{types.Runtime("Rational")}.fromInt({Native(conversion.E).Text})"),
+      ConversionExpr conversion =>
+        DartExpr.Primary($"{types.Runtime("Rational")}.fromBigInt({Value(conversion.E).Text})"),
       NegationExpression negation => DartExpr.Unary("-", Value(negation.E)),
       BinaryExpr { ResolvedOp: ResolvedOp.Add } sum => Operator(sum, "+", Emit.Binding.Additive),
       BinaryExpr { ResolvedOp: ResolvedOp.Sub } difference => Operator(difference, "-", Emit.Binding.Additive),

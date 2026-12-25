@@ -122,3 +122,33 @@ Rational halved(Rational x, Count steps) {
 Rational total(ValueSeq<Rational> values) => values.isEmpty
     ? Rational(BigInt.zero, BigInt.one)
     : values[0] + total(values.sublist(1));
+
+Rational fromInt(BigInt n) => Rational.fromBigInt(n);
+
+Rational fromCount(Count count) => Rational.fromInt(count);
+
+Rational unchanged(Rational r) => r;
+
+Rational lengthOf(ValueSeq<Rational> values) =>
+    Rational.fromBigInt(BigInt.from(values.length));
+
+/// The largest integer that is not above [r].
+BigInt rounded(Rational r) => r.floor();
+
+/// [r] as an integer, and zero when it is not a whole number.
+BigInt whole(Rational r) =>
+    r == Rational.fromBigInt(r.floor()) ? r.toBigInt() : BigInt.zero;
+
+/// [r] as a count, and zero when it is not one.
+Count toCount(Rational r) =>
+    r == Rational.fromBigInt(r.floor()) &&
+        (Rational(BigInt.zero, BigInt.one) <= r &&
+            r <= Rational(BigInt.from(1000), BigInt.one))
+    ? Count._(r.toBigInt().toInt())
+    : Count._(0);
+
+/// The value at the position [r], rounded down, and zero when there is none.
+Rational at(ValueSeq<Rational> values, Rational r) =>
+    BigInt.zero <= r.floor() && r.floor() < BigInt.from(values.length)
+    ? values[r.floor().toInt()]
+    : Rational(BigInt.zero, BigInt.one);

@@ -165,6 +165,8 @@ public sealed partial class ExpressionEmitter {
         return Value(select.Obj).Dot(NameTable.Field(field.CorrespondingFormals[0]));
       case SpecialField { SpecialId: SpecialField.ID.Keys }:
         return Value(select.Obj).Dot("keys");
+      case SpecialField { SpecialId: SpecialField.ID.Floor }:
+        return Value(select.Obj).Dot("floor()");
       default:
         throw Unsupported(select);
     }
